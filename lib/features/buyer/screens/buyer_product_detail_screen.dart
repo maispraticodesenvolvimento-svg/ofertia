@@ -5,9 +5,11 @@ import 'package:intl/intl.dart';
 
 import '../../../core/models/product.dart';
 import '../../../core/services/api_client.dart';
+import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/complete_profile_dialog.dart';
 import '../../../core/widgets/product_image.dart';
+import '../widgets/offer_editor_dialog.dart';
 
 class BuyerProductDetailScreen extends StatefulWidget {
   const BuyerProductDetailScreen({super.key, required this.productId});
@@ -709,8 +711,12 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
     final condition = offer['condition']?.toString() ?? 'Novo';
     final payments = (offer['paymentMethods'] as List? ?? ['Pix', 'Cartão']).map((e) => e.toString()).toList();
     final notes = offer['notes']?.toString() ?? '';
+    final isMine = offer['userId'] == SessionService.instance.currentUser?['uid'];
 
-    return Container(
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: isMine ? () async { final changed = await OfferEditorDialog.show(context, offer); if (changed && mounted) _refreshOffers(); } : null,
+      child: Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -738,6 +744,11 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                             style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.grey900),
                             overflow: TextOverflow.ellipsis,
                           ),
+                        ),
+                        if (isMine) IconButton(
+                          tooltip: 'Editar oferta', visualDensity: VisualDensity.compact,
+                          onPressed: () async { final changed = await OfferEditorDialog.show(context, offer); if (changed && mounted) _refreshOffers(); },
+                          icon: const Icon(Icons.edit_outlined, size: 17, color: AppColors.primary),
                         ),
                         const SizedBox(width: 6),
                         Container(
@@ -806,6 +817,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
             children: payments.map((p) => Text('• $p', style: GoogleFonts.inter(fontSize: 10, color: AppColors.grey500))).toList(),
           ),
         ],
+      ),
       ),
     );
   }
@@ -927,8 +939,12 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
     final buyerName = offer['userName']?.toString() ?? 'Comprador';
     final notes = offer['notes']?.toString() ?? '';
     final freeShipping = offer['freeShipping'] == true;
+    final isMine = offer['userId'] == SessionService.instance.currentUser?['uid'];
 
-    return Container(
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: isMine ? () async { final changed = await OfferEditorDialog.show(context, offer); if (changed && mounted) _refreshOffers(); } : null,
+      child: Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -948,6 +964,11 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                     const Icon(Icons.person_pin, size: 14, color: Color(0xFF3483FA)),
                     const SizedBox(width: 4),
                     Text(buyerName, style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.grey900)),
+                    if (isMine) IconButton(
+                      tooltip: 'Editar oferta', visualDensity: VisualDensity.compact,
+                      onPressed: () async { final changed = await OfferEditorDialog.show(context, offer); if (changed && mounted) _refreshOffers(); },
+                      icon: const Icon(Icons.edit_outlined, size: 17, color: AppColors.primary),
+                    ),
                     const SizedBox(width: 8),
                     if (freeShipping)
                       Text('• Deseja frete grátis', style: GoogleFonts.inter(fontSize: 11, color: const Color(0xFF00A650), fontWeight: FontWeight.w600)),
@@ -972,6 +993,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

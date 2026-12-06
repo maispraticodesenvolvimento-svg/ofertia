@@ -376,6 +376,15 @@ class ApiClient {
     _decodeResponse(response);
   }
 
+  Future<Map<String, dynamic>> updateProductOffer(String productId, String offerId, Map<String, dynamic> data) async {
+    final response = await _client.patch(
+      _uri('/api/products/${Uri.encodeComponent(productId)}/offers'),
+      headers: _contentHeaders,
+      body: jsonEncode({'offerId': offerId, ...data}),
+    );
+    return _decodeResponse(response)['item'] as Map<String, dynamic>;
+  }
+
   // ── Financeiro e Faturamento do Usuário ──────────────────────────────────
   Future<Map<String, dynamic>> getUserFinance() async {
     final response = await _client.get(_uri('/api/user/finance'));

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -326,14 +328,23 @@ class _MobileBuyerAppBarState extends State<_MobileBuyerAppBar> {
                               fontWeight: FontWeight.w900,
                             ),
                           ),
-                          Text(
-                            isAuth ? 'Olá, $greeting' : 'Olá, Visitante (Entrar)',
-                            style: GoogleFonts.inter(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
+                          Row(children: [
+                            CircleAvatar(
+                              radius: 12,
+                              backgroundColor: Colors.white24,
+                              backgroundImage: session.currentUser?['profilePhoto'] is String && (session.currentUser!['profilePhoto'] as String).contains(',')
+                                  ? MemoryImage(base64Decode((session.currentUser!['profilePhoto'] as String).split(',').last))
+                                  : null,
+                              child: session.currentUser?['profilePhoto'] is String && (session.currentUser!['profilePhoto'] as String).contains(',')
+                                  ? null
+                                  : const Icon(Icons.person_outline, color: Colors.white, size: 16),
                             ),
-                          ),
+                            const SizedBox(width: 6),
+                            Text(
+                              isAuth ? 'Olá, $greeting' : 'Olá, Visitante (Entrar)',
+                              style: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.9), fontSize: 14, fontWeight: FontWeight.w500),
+                            ),
+                          ]),
                           Text(
                             'Boas compras, um dia incrível para você!',
                             style: GoogleFonts.inter(

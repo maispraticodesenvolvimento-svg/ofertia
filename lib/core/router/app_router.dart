@@ -106,7 +106,7 @@ final GoRouter appRouter = GoRouter(
         GoRoute(
           path: '/buyer/hub',
           pageBuilder: (context, state) {
-            final tabParam = int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
+            final tabParam = int.tryParse(state.uri.queryParameters['tab'] ?? '');
             return NoTransitionPage(
               child: AuthGuard(
                 title: 'Painel do Usuário',
