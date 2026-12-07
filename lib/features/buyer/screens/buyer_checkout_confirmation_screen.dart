@@ -317,7 +317,18 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         );
       }
     } on ApiException catch (e) {
-      if (mounted && e.data?['code'] == 'SHIPPING_PRICE_CHANGED') {
+      if (mounted && e.data?['code'] == 'SHIPPING_SERVICE_UNAVAILABLE') {
+        final options = (e.data?['options'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+        setState(() {
+          _shippingOptions = options;
+          _selectedShippingServiceId = null;
+          _quotedPostalCode = postalCode;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('O serviço escolhido não está mais disponível. Selecione outra entrega.'),
+            backgroundColor: AppColors.error),
+        );
+      } else if (mounted && e.data?['code'] == 'SHIPPING_PRICE_CHANGED') {
         final options = (e.data?['options'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
         final current = options.where((option) => option['id']?.toString() == _selectedShippingServiceId).firstOrNull;
         if (current != null) {

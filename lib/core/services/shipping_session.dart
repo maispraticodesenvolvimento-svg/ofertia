@@ -15,6 +15,7 @@ class ShippingSession extends ChangeNotifier {
   String? locationError;
   final Map<String, Map<String, dynamic>> _quotes = {};
   final Map<String, DateTime> _expiresAt = {};
+  final Map<String, String> _cacheSignatures = {};
   final Map<String, Future<void>> _pending = {};
   final Set<String> _loading = {};
   final Map<String, String> _errors = {};
@@ -29,7 +30,8 @@ class ShippingSession extends ChangeNotifier {
   String? error(String productId) => _errors[productId];
   Map<String, dynamic>? offerQuote(String productId, String offerId) {
     final key = '$productId:${postalCode ?? ''}';
-    if (_expiresAt[key]?.isBefore(DateTime.now()) == true) return null;
+    if (_expiresAt[key]?.isBefore(DateTime.now()) == true ||
+        _cacheSignatures[key] != _offerSignatures[productId]) return null;
     return _quotes[key]?[offerId] as Map<String, dynamic>?;
   }
 
@@ -99,7 +101,8 @@ class ShippingSession extends ChangeNotifier {
     final cep = postalCode;
     if (cep == null) return;
     final key = '$productId:$cep';
-    if (_expiresAt[key]?.isAfter(DateTime.now()) == true) return;
+    if (_expiresAt[key]?.isAfter(DateTime.now()) == true &&
+        _cacheSignatures[key] == _offerSignatures[productId]) return;
     if (_pending[key] != null) return _pending[key];
     final revision = _revision;
     _loading.add(productId);
@@ -111,6 +114,7 @@ class ShippingSession extends ChangeNotifier {
         if (revision != _revision || postalCode != cep) return;
         _quotes[key] = {for (final item in items) item['offerId'].toString(): item};
         _expiresAt[key] = DateTime.now().add(const Duration(minutes: 15));
+        _cacheSignatures[key] = _offerSignatures[productId] ?? '';
       } catch (_) {
         if (revision == _revision && postalCode == cep) {
           _errors[productId] = 'Não foi possível calcular o frete. Tente novamente.';
@@ -139,6 +143,7 @@ class ShippingSession extends ChangeNotifier {
       if (_pending[key] != null) await _pending[key];
       _quotes.remove(key);
       _expiresAt.remove(key);
+      _cacheSignatures.remove(key);
     }
     if (offers.isNotEmpty) await quoteProduct(productId);
   }
@@ -147,6 +152,7 @@ class ShippingSession extends ChangeNotifier {
     final key = '$productId:${postalCode ?? ''}';
     _quotes.remove(key);
     _expiresAt.remove(key);
+    _cacheSignatures.remove(key);
     await quoteProduct(productId);
   }
 }

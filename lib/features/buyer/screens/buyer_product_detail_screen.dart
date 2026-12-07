@@ -50,7 +50,8 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
   void _profileChanged() {
     if (_shipping.postalCode == null) {
       _shipping.useProfileIfEmpty();
-      _shipping.quoteProduct(widget.productId);
+      _product.then((product) => _offers.then((data) =>
+          _shipping.syncOffers(product, data['sellOffers'] ?? []))).catchError((_) {});
     }
   }
 
