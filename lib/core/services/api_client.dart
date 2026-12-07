@@ -145,11 +145,28 @@ class ApiClient {
     return _readItems(_decodeResponse(response));
   }
 
+  Future<List<Map<String, dynamic>>> quoteProductShipping(String productId, String postalCode) async {
+    final items = <Map<String, dynamic>>[];
+    int? offset = 0;
+    while (offset != null) {
+      final response = await _client.post(
+        _uri('/api/shipping/product'),
+        headers: _contentHeaders,
+        body: jsonEncode({'productId': productId, 'destinationPostalCode': postalCode, 'offset': offset}),
+      );
+      final result = _decodeResponse(response);
+      items.addAll(_readItems(result));
+      offset = result['nextOffset'] is int ? result['nextOffset'] as int : null;
+    }
+    return items;
+  }
+
   Future<Map<String, dynamic>> createOrder(
     String productId, {
     int quantity = 1,
     String? offerId,
     String? shippingServiceId,
+    double? acceptedShippingPrice,
   }) async {
     final response = await _client.post(
       _uri('/api/orders'),
@@ -159,6 +176,7 @@ class ApiClient {
         'quantity': quantity,
         if (offerId != null) 'offerId': offerId,
         if (shippingServiceId != null) 'shippingServiceId': shippingServiceId,
+        if (acceptedShippingPrice != null) 'acceptedShippingPrice': acceptedShippingPrice,
       }),
     );
     return _decodeResponse(response)['item'] as Map<String, dynamic>;
@@ -453,15 +471,18 @@ class ApiClient {
 
     if (decoded is Map<String, dynamic>) {
       if (response.statusCode >= 200 && response.statusCode < 300) return decoded;
-      throw ApiException(decoded['error']?.toString() ?? 'Erro ${response.statusCode} no backend.');
+      throw ApiException(decoded['error']?.toString() ?? 'Erro ${response.statusCode} no backend.',
+          statusCode: response.statusCode, data: decoded);
     }
     throw const ApiException('Resposta inválida do backend.');
   }
 }
 
 class ApiException implements Exception {
-  const ApiException(this.message);
+  const ApiException(this.message, {this.statusCode, this.data});
   final String message;
+  final int? statusCode;
+  final Map<String, dynamic>? data;
 
   @override
   String toString() => message;

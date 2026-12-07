@@ -5,9 +5,12 @@ import 'package:intl/intl.dart';
 
 import '../../../core/models/product.dart';
 import '../../../core/services/api_client.dart';
+import '../../../core/services/session_service.dart';
+import '../../../core/services/shipping_session.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/complete_profile_dialog.dart';
 import '../../../core/widgets/product_image.dart';
+import '../../../core/widgets/shipping_widgets.dart';
 
 class BuyerProductDetailScreen extends StatefulWidget {
   const BuyerProductDetailScreen({super.key, required this.productId});
@@ -19,6 +22,7 @@ class BuyerProductDetailScreen extends StatefulWidget {
 
 class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
   final _api = ApiClient();
+  final _shipping = ShippingSession.instance;
   late Future<Product> _product;
   late Future<Map<String, List<Map<String, dynamic>>>> _offers;
   late Future<List<Map<String, dynamic>>> _reviews;
@@ -33,7 +37,28 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _shipping.addListener(_shippingChanged);
+    SessionService.instance.addListener(_profileChanged);
+    _shipping.useProfileIfEmpty();
     _refreshAll();
+  }
+
+  void _shippingChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _profileChanged() {
+    if (_shipping.postalCode == null) {
+      _shipping.useProfileIfEmpty();
+      _shipping.quoteProduct(widget.productId);
+    }
+  }
+
+  @override
+  void dispose() {
+    _shipping.removeListener(_shippingChanged);
+    SessionService.instance.removeListener(_profileChanged);
+    super.dispose();
   }
 
   @override
@@ -47,16 +72,20 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
   }
 
   void _refreshAll() {
-    _product = _api.getProduct(widget.productId);
-    _offers = _api.getProductOffers(widget.productId);
-    _reviews = _api.getProductReviews(widget.productId);
+    final productId = widget.productId;
+    _product = _api.getProduct(productId);
+    _offers = _api.getProductOffers(productId);
+    _product.then((product) => _offers.then((data) => _shipping.syncOffers(product, data['sellOffers'] ?? []))).catchError((_) {});
+    _reviews = _api.getProductReviews(productId);
     _paymentMethods = _api.getPaymentMethods();
     _similarProducts = _product.then((p) => _api.getProducts(category: p.category));
   }
 
   void _refreshOffers() {
     setState(() {
-      _offers = _api.getProductOffers(widget.productId);
+      final productId = widget.productId;
+      _offers = _api.getProductOffers(productId);
+      _product.then((product) => _offers.then((data) => _shipping.syncOffers(product, data['sellOffers'] ?? []))).catchError((_) {});
     });
   }
 
@@ -670,6 +699,16 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
           const Divider(),
           const SizedBox(height: 10),
 
+          DestinationCepField(
+            session: _shipping,
+            onConsult: () => _shipping.quoteProduct(product.id),
+          ),
+          if (product.weight != null) ...[
+            const SizedBox(height: 6),
+            Text('Peso da embalagem: ${product.weight} kg', style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey600)),
+          ],
+          const SizedBox(height: 12),
+
           // Lista de ofertas de venda
           if (offers.isEmpty)
             Container(
@@ -758,23 +797,6 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                           style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w800, color: const Color(0xFF00A650)),
                         ),
                         const SizedBox(width: 8),
-                        if (freeShipping)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF00A650).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'Frete Grátis',
-                              style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: const Color(0xFF00A650)),
-                            ),
-                          )
-                        else
-                          Text(
-                            'Frete calculado no checkout',
-                            style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey600),
-                          ),
                       ],
                     ),
                   ],
@@ -792,6 +814,13 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                 child: Text('Comprar', style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 13)),
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          OfferShippingSummary(
+            session: _shipping,
+            productId: product.id,
+            offerId: offer['id']?.toString() ?? '',
+            freeShipping: freeShipping,
           ),
           if (notes.isNotEmpty) ...[
             const SizedBox(height: 6),

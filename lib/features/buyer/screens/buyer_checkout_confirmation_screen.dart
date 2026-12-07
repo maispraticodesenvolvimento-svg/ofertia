@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/models/product.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/session_service.dart';
+import '../../../core/services/shipping_session.dart';
 import '../../../core/services/via_cep_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/product_image.dart';
@@ -27,6 +28,7 @@ class BuyerCheckoutConfirmationScreen extends StatefulWidget {
 class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _api = ApiClient();
+  final _shippingSession = ShippingSession.instance;
   final _currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
   final _nameCtrl = TextEditingController();
@@ -104,7 +106,9 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
 
     try {
       final address = await ViaCepService.search(clean);
-      if (!mounted) return;
+      if (!mounted || clean != ViaCepService.cleanCep(_cepCtrl.text)) return;
+
+      _shippingSession.setResolvedPostalCode(clean, address?.city, address?.state);
 
       if (address != null) {
         _cepCtrl.text = ViaCepService.formatCep(clean);
@@ -140,6 +144,8 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
     } finally {
       if (mounted) {
         setState(() => _searchingCep = false);
+        final current = ViaCepService.cleanCep(_cepCtrl.text);
+        if (current.length == 8 && current != clean) _handleCepSearch(current);
       }
     }
   }
@@ -162,9 +168,30 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         _stateCtrl.text = addr['state']?.toString() ?? '';
       }
     } catch (_) {}
+    final selectedCep = _shippingSession.postalCode;
+    if (selectedCep != null && selectedCep != ViaCepService.cleanCep(_cepCtrl.text)) {
+      _cepCtrl.text = ViaCepService.formatCep(selectedCep);
+      _streetCtrl.clear();
+      _numberCtrl.clear();
+      _compCtrl.clear();
+      _neighborhoodCtrl.clear();
+      _cityCtrl.clear();
+      _stateCtrl.clear();
+      await _handleCepSearch(selectedCep);
+    }
     if (mounted) {
       setState(() => _loading = false);
-      await _calculateShippingQuote();
+      final cached = _shippingSession.offerQuote(widget.product.id, widget.offer['id']?.toString() ?? '');
+      final options = (cached?['options'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+      if (options.isNotEmpty) {
+        setState(() {
+          _shippingOptions = options;
+          _quotedPostalCode = ViaCepService.cleanCep(_cepCtrl.text);
+          _selectedShippingServiceId = options.first['id']?.toString();
+        });
+      } else {
+        await _calculateShippingQuote();
+      }
     }
   }
 
@@ -192,7 +219,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         offerId: widget.offer['id']?.toString() ?? '',
         destinationPostalCode: postalCode,
       );
-      if (!mounted) return;
+      if (!mounted || postalCode != ViaCepService.cleanCep(_cepCtrl.text)) return;
       setState(() {
         _shippingOptions = options;
         _quotedPostalCode = postalCode;
@@ -266,6 +293,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         quantity: 1,
         offerId: widget.offer['id']?.toString(),
         shippingServiceId: _selectedShippingServiceId,
+        acceptedShippingPrice: _shippingPrice,
       );
 
       if (mounted) {
@@ -286,6 +314,36 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
               'cep': _cepCtrl.text.trim(),
             },
           },
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted && e.data?['code'] == 'SHIPPING_PRICE_CHANGED') {
+        final options = (e.data?['options'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+        final current = options.where((option) => option['id']?.toString() == _selectedShippingServiceId).firstOrNull;
+        if (current != null) {
+          setState(() {
+            _shippingOptions = options;
+            _quotedPostalCode = postalCode;
+          });
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('O frete mudou'),
+              content: Text('O novo frete é ${_currency.format(_shippingPrice)}. Confirma a compra com este valor?'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirmar valor')),
+              ],
+            ),
+          );
+          if (confirmed == true && mounted) {
+            setState(() => _processing = false);
+            await _confirmAndFinish();
+          }
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro: $e'), backgroundColor: AppColors.error),
         );
       }
     } catch (e) {
@@ -506,7 +564,10 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                             _quotedPostalCode = null;
                             _shippingOptions = [];
                             _selectedShippingServiceId = null;
+                            _cityCtrl.clear();
+                            _stateCtrl.clear();
                           });
+                          _shippingSession.clearDestination();
                         }
                         if (clean.length == 8 && !_searchingCep) {
                           _handleCepSearch(clean);
@@ -742,7 +803,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
           ],
         ),
         Text(
-          'Entrega para CEP ${_cepCtrl.text.trim().isEmpty ? 'não informado' : _cepCtrl.text.trim()}',
+          'Entrega para ${_cityCtrl.text.trim().isEmpty || _stateCtrl.text.trim().isEmpty ? 'local não identificado' : '${_cityCtrl.text.trim()} - ${_stateCtrl.text.trim().toUpperCase()}'}',
           style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey500),
         ),
         const SizedBox(height: 6),
