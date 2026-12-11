@@ -416,47 +416,102 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                     style: GoogleFonts.inter(fontSize: 13, color: AppColors.grey600),
                   ),
                   const SizedBox(height: 24),
+                  _buildProductContextSection(),
+                  const SizedBox(height: 20),
 
                   if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    Column(
                       children: [
-                        // Coluna da Esquerda: Dados Pessoais e Endereço
-                        Expanded(
-                          flex: 6,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _buildPersonalDataSection(),
-                              const SizedBox(height: 20),
-                              _buildAddressSection(),
-                            ],
-                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Mantém a largura e a distribuição existentes dos campos.
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _buildPersonalDataSection(),
+                                  const SizedBox(height: 20),
+                                  _buildAddressSection(),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            const Spacer(flex: 4),
+                          ],
                         ),
-                        const SizedBox(width: 24),
-                        // Coluna da Direita: Resumo da Oferta e Botão Finalizar
-                        Expanded(
-                          flex: 4,
-                          child: _buildOrderSummarySection(paymentMethods),
+                        const SizedBox(height: 24),
+                        Row(
+                          children: [
+                            const Spacer(flex: 6),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 4, child: _buildOrderSummarySection(paymentMethods)),
+                          ],
                         ),
                       ],
                     )
                   else
                     Column(
                       children: [
-                        _buildOrderSummarySection(paymentMethods),
-                        const SizedBox(height: 20),
                         _buildPersonalDataSection(),
                         const SizedBox(height: 20),
                         _buildAddressSection(),
                         const SizedBox(height: 24),
-                        _buildFinishButton(),
+                        _buildOrderSummarySection(paymentMethods),
                       ],
                     ),
                   const SizedBox(height: 40),
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _buildProductContextSection() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.grey200),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.grey200),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: ProductImage(
+              dataUrl: widget.product.allImages.isNotEmpty ? widget.product.allImages.first : null,
+              fit: BoxFit.contain,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.grey900),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${widget.offer['condition'] ?? 'Novo'} · Vendedor: ${widget.offer['userName'] ?? 'Verificado'}',
+                  style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey600),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -668,6 +723,8 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
               ),
             ],
           ),
+          const SizedBox(height: 14),
+          _buildShippingOptions(),
         ],
       ),
     );
@@ -691,52 +748,6 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
           ),
           const SizedBox(height: 16),
 
-          // Informações do produto
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.grey200),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: ProductImage(
-                  dataUrl: widget.product.allImages.isNotEmpty ? widget.product.allImages.first : null,
-                  fit: BoxFit.contain,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.product.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.grey900),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Vendedor: ${widget.offer['userName'] ?? "Verificado"}',
-                      style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey600),
-                    ),
-                    Text(
-                      'Condição: ${widget.offer['condition'] ?? "Novo"}',
-                      style: GoogleFonts.inter(fontSize: 11, color: const Color(0xFF3483FA), fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const Divider(),
-          const SizedBox(height: 10),
-
           // Seleção da forma de pagamento
           Text('Forma de Pagamento:', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.grey700)),
           const SizedBox(height: 6),
@@ -752,8 +763,6 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
               );
             }).toList(),
           ),
-          const SizedBox(height: 16),
-          _buildShippingOptions(),
           const SizedBox(height: 16),
           const Divider(),
           const SizedBox(height: 10),
