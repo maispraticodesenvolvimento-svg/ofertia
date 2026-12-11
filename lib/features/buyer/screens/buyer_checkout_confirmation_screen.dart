@@ -159,6 +159,10 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
 
       final addr = user['address'];
       if (addr is Map) {
+        _shippingSession.syncProfileDestination(
+          address: Map<String, dynamic>.from(addr),
+          userId: user['uid']?.toString(),
+        );
         _cepCtrl.text = addr['cep']?.toString() ?? '';
         _streetCtrl.text = addr['street']?.toString() ?? '';
         _numberCtrl.text = addr['number']?.toString() ?? '';
@@ -166,6 +170,11 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         _neighborhoodCtrl.text = addr['neighborhood']?.toString() ?? '';
         _cityCtrl.text = addr['city']?.toString() ?? '';
         _stateCtrl.text = addr['state']?.toString() ?? '';
+      } else {
+        _shippingSession.syncProfileDestination(
+          address: <String, dynamic>{'cep': ''},
+          userId: user['uid']?.toString(),
+        );
       }
     } catch (_) {}
     final selectedCep = _shippingSession.postalCode;

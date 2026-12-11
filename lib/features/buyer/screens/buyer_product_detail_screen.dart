@@ -39,7 +39,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
     super.initState();
     _shipping.addListener(_shippingChanged);
     SessionService.instance.addListener(_profileChanged);
-    _shipping.useProfileIfEmpty();
+    _shipping.syncProfileDestination();
     _refreshAll();
   }
 
@@ -48,11 +48,9 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
   }
 
   void _profileChanged() {
-    if (_shipping.postalCode == null) {
-      _shipping.useProfileIfEmpty();
-      _product.then((product) => _offers.then((data) =>
-          _shipping.syncOffers(product, data['sellOffers'] ?? []))).catchError((_) {});
-    }
+    _shipping.syncProfileDestination();
+    _product.then((product) => _offers.then((data) =>
+        _shipping.syncOffers(product, data['sellOffers'] ?? []))).catchError((_) {});
   }
 
   @override

@@ -21,6 +21,9 @@ class ShippingSession extends ChangeNotifier {
   final Map<String, String> _errors = {};
   final Map<String, String> _offerSignatures = {};
   int _revision = 0;
+  String? _destinationUserId;
+  String? _profilePostalCode;
+  bool _temporaryDestination = false;
 
   String? get locationLabel => city != null && city!.isNotEmpty && state != null && state!.isNotEmpty
       ? '$city - $state'
@@ -35,25 +38,45 @@ class ShippingSession extends ChangeNotifier {
     return _quotes[key]?[offerId] as Map<String, dynamic>?;
   }
 
-  void useProfileIfEmpty() {
-    if (postalCode != null) return;
-    final addr = SessionService.instance.address;
+  void syncProfileDestination({Map<String, dynamic>? address, String? userId}) {
+    final session = SessionService.instance;
+    final uid = userId ?? session.currentUser?['uid']?.toString();
+    final addr = address ?? session.address;
     final cep = ViaCepService.cleanCep(addr?['cep']?.toString() ?? '');
-    if (cep.length != 8) return;
+    final accountChanged = uid != _destinationUserId;
+    final profileChanged = cep != _profilePostalCode;
+    _destinationUserId = uid;
+    _profilePostalCode = cep.length == 8 ? cep : null;
+
+    if (!accountChanged && (_temporaryDestination || (!profileChanged && postalCode != null))) return;
+    if (cep.length != 8) {
+      if (!accountChanged) return;
+      clearDestination();
+      _temporaryDestination = false;
+      return;
+    }
+
+    _temporaryDestination = false;
     postalCode = cep;
     city = addr?['city']?.toString();
     state = addr?['state']?.toString().toUpperCase();
+    locationError = null;
+    _errors.clear();
+    _loading.clear();
+    final revision = ++_revision;
     notifyListeners();
-    if (locationLabel == null) _resolveLocation(cep, ++_revision);
+    if (locationLabel == null) _resolveLocation(cep, revision);
   }
 
   Future<void> setPostalCode(String value) async {
     final cep = ViaCepService.cleanCep(value);
     if (cep.length != 8) throw const FormatException('Digite um CEP com 8 números.');
     if (cep == postalCode) {
+      _temporaryDestination = true;
       if (locationLabel == null) await _resolveLocation(cep, ++_revision);
       return;
     }
+    _temporaryDestination = true;
     postalCode = cep;
     city = null;
     state = null;
@@ -69,6 +92,7 @@ class ShippingSession extends ChangeNotifier {
     final cep = ViaCepService.cleanCep(value);
     if (cep.length != 8) return;
     if (postalCode != cep) ++_revision;
+    _temporaryDestination = true;
     postalCode = cep;
     city = resolvedCity;
     state = resolvedState;
@@ -80,6 +104,7 @@ class ShippingSession extends ChangeNotifier {
 
   void clearDestination() {
     ++_revision;
+    _temporaryDestination = true;
     postalCode = null;
     city = null;
     state = null;
