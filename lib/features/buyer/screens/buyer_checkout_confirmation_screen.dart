@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/models/product.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/session_service.dart';
+import '../../../core/services/shipping_session.dart';
 import '../../../core/services/via_cep_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/product_image.dart';
@@ -27,6 +28,7 @@ class BuyerCheckoutConfirmationScreen extends StatefulWidget {
 class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _api = ApiClient();
+  final _shippingSession = ShippingSession.instance;
   final _currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
   final _nameCtrl = TextEditingController();
@@ -104,7 +106,9 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
 
     try {
       final address = await ViaCepService.search(clean);
-      if (!mounted) return;
+      if (!mounted || clean != ViaCepService.cleanCep(_cepCtrl.text)) return;
+
+      _shippingSession.setResolvedPostalCode(clean, address?.city, address?.state);
 
       if (address != null) {
         _cepCtrl.text = ViaCepService.formatCep(clean);
@@ -140,6 +144,8 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
     } finally {
       if (mounted) {
         setState(() => _searchingCep = false);
+        final current = ViaCepService.cleanCep(_cepCtrl.text);
+        if (current.length == 8 && current != clean) _handleCepSearch(current);
       }
     }
   }
@@ -153,6 +159,10 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
 
       final addr = user['address'];
       if (addr is Map) {
+        _shippingSession.syncProfileDestination(
+          address: Map<String, dynamic>.from(addr),
+          userId: user['uid']?.toString(),
+        );
         _cepCtrl.text = addr['cep']?.toString() ?? '';
         _streetCtrl.text = addr['street']?.toString() ?? '';
         _numberCtrl.text = addr['number']?.toString() ?? '';
@@ -160,11 +170,37 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         _neighborhoodCtrl.text = addr['neighborhood']?.toString() ?? '';
         _cityCtrl.text = addr['city']?.toString() ?? '';
         _stateCtrl.text = addr['state']?.toString() ?? '';
+      } else {
+        _shippingSession.syncProfileDestination(
+          address: <String, dynamic>{'cep': ''},
+          userId: user['uid']?.toString(),
+        );
       }
     } catch (_) {}
+    final selectedCep = _shippingSession.postalCode;
+    if (selectedCep != null && selectedCep != ViaCepService.cleanCep(_cepCtrl.text)) {
+      _cepCtrl.text = ViaCepService.formatCep(selectedCep);
+      _streetCtrl.clear();
+      _numberCtrl.clear();
+      _compCtrl.clear();
+      _neighborhoodCtrl.clear();
+      _cityCtrl.clear();
+      _stateCtrl.clear();
+      await _handleCepSearch(selectedCep);
+    }
     if (mounted) {
       setState(() => _loading = false);
-      await _calculateShippingQuote();
+      final cached = _shippingSession.offerQuote(widget.product.id, widget.offer['id']?.toString() ?? '');
+      final options = (cached?['options'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+      if (options.isNotEmpty) {
+        setState(() {
+          _shippingOptions = options;
+          _quotedPostalCode = ViaCepService.cleanCep(_cepCtrl.text);
+          _selectedShippingServiceId = options.first['id']?.toString();
+        });
+      } else {
+        await _calculateShippingQuote();
+      }
     }
   }
 
@@ -192,7 +228,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         offerId: widget.offer['id']?.toString() ?? '',
         destinationPostalCode: postalCode,
       );
-      if (!mounted) return;
+      if (!mounted || postalCode != ViaCepService.cleanCep(_cepCtrl.text)) return;
       setState(() {
         _shippingOptions = options;
         _quotedPostalCode = postalCode;
@@ -266,6 +302,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         quantity: 1,
         offerId: widget.offer['id']?.toString(),
         shippingServiceId: _selectedShippingServiceId,
+        acceptedShippingPrice: _shippingPrice,
       );
 
       if (mounted) {
@@ -286,6 +323,47 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
               'cep': _cepCtrl.text.trim(),
             },
           },
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted && e.data?['code'] == 'SHIPPING_SERVICE_UNAVAILABLE') {
+        final options = (e.data?['options'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+        setState(() {
+          _shippingOptions = options;
+          _selectedShippingServiceId = null;
+          _quotedPostalCode = postalCode;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('O serviço escolhido não está mais disponível. Selecione outra entrega.'),
+            backgroundColor: AppColors.error),
+        );
+      } else if (mounted && e.data?['code'] == 'SHIPPING_PRICE_CHANGED') {
+        final options = (e.data?['options'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+        final current = options.where((option) => option['id']?.toString() == _selectedShippingServiceId).firstOrNull;
+        if (current != null) {
+          setState(() {
+            _shippingOptions = options;
+            _quotedPostalCode = postalCode;
+          });
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('O frete mudou'),
+              content: Text('O novo frete é ${_currency.format(_shippingPrice)}. Confirma a compra com este valor?'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirmar valor')),
+              ],
+            ),
+          );
+          if (confirmed == true && mounted) {
+            setState(() => _processing = false);
+            await _confirmAndFinish();
+          }
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro: $e'), backgroundColor: AppColors.error),
         );
       }
     } catch (e) {
@@ -347,47 +425,102 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                     style: GoogleFonts.inter(fontSize: 13, color: AppColors.grey600),
                   ),
                   const SizedBox(height: 24),
+                  _buildProductContextSection(),
+                  const SizedBox(height: 20),
 
                   if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    Column(
                       children: [
-                        // Coluna da Esquerda: Dados Pessoais e Endereço
-                        Expanded(
-                          flex: 6,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _buildPersonalDataSection(),
-                              const SizedBox(height: 20),
-                              _buildAddressSection(),
-                            ],
-                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Mantém a largura e a distribuição existentes dos campos.
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _buildPersonalDataSection(),
+                                  const SizedBox(height: 20),
+                                  _buildAddressSection(),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            const Spacer(flex: 4),
+                          ],
                         ),
-                        const SizedBox(width: 24),
-                        // Coluna da Direita: Resumo da Oferta e Botão Finalizar
-                        Expanded(
-                          flex: 4,
-                          child: _buildOrderSummarySection(paymentMethods),
+                        const SizedBox(height: 24),
+                        Row(
+                          children: [
+                            const Spacer(flex: 6),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 4, child: _buildOrderSummarySection(paymentMethods)),
+                          ],
                         ),
                       ],
                     )
                   else
                     Column(
                       children: [
-                        _buildOrderSummarySection(paymentMethods),
-                        const SizedBox(height: 20),
                         _buildPersonalDataSection(),
                         const SizedBox(height: 20),
                         _buildAddressSection(),
                         const SizedBox(height: 24),
-                        _buildFinishButton(),
+                        _buildOrderSummarySection(paymentMethods),
                       ],
                     ),
                   const SizedBox(height: 40),
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _buildProductContextSection() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.grey200),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.grey200),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: ProductImage(
+              dataUrl: widget.product.allImages.isNotEmpty ? widget.product.allImages.first : null,
+              fit: BoxFit.contain,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.grey900),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${widget.offer['condition'] ?? 'Novo'} · Vendedor: ${widget.offer['userName'] ?? 'Verificado'}',
+                  style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey600),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -506,7 +639,10 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                             _quotedPostalCode = null;
                             _shippingOptions = [];
                             _selectedShippingServiceId = null;
+                            _cityCtrl.clear();
+                            _stateCtrl.clear();
                           });
+                          _shippingSession.clearDestination();
                         }
                         if (clean.length == 8 && !_searchingCep) {
                           _handleCepSearch(clean);
@@ -596,6 +732,8 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
               ),
             ],
           ),
+          const SizedBox(height: 14),
+          _buildShippingOptions(),
         ],
       ),
     );
@@ -619,52 +757,6 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
           ),
           const SizedBox(height: 16),
 
-          // Informações do produto
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.grey200),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: ProductImage(
-                  dataUrl: widget.product.allImages.isNotEmpty ? widget.product.allImages.first : null,
-                  fit: BoxFit.contain,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.product.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.grey900),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Vendedor: ${widget.offer['userName'] ?? "Verificado"}',
-                      style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey600),
-                    ),
-                    Text(
-                      'Condição: ${widget.offer['condition'] ?? "Novo"}',
-                      style: GoogleFonts.inter(fontSize: 11, color: const Color(0xFF3483FA), fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const Divider(),
-          const SizedBox(height: 10),
-
           // Seleção da forma de pagamento
           Text('Forma de Pagamento:', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.grey700)),
           const SizedBox(height: 6),
@@ -680,8 +772,6 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
               );
             }).toList(),
           ),
-          const SizedBox(height: 16),
-          _buildShippingOptions(),
           const SizedBox(height: 16),
           const Divider(),
           const SizedBox(height: 10),
@@ -742,7 +832,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
           ],
         ),
         Text(
-          'Entrega para CEP ${_cepCtrl.text.trim().isEmpty ? 'não informado' : _cepCtrl.text.trim()}',
+          'Entrega para ${_cityCtrl.text.trim().isEmpty || _stateCtrl.text.trim().isEmpty ? 'local não identificado' : '${_cityCtrl.text.trim()} - ${_stateCtrl.text.trim().toUpperCase()}'}',
           style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey500),
         ),
         const SizedBox(height: 6),
