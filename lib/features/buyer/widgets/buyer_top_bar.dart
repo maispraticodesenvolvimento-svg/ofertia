@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_theme.dart';
-import 'notifications_panel.dart';
+import 'notification_bell.dart';
 
 class BuyerTopBar extends StatefulWidget {
   const BuyerTopBar({super.key});
@@ -137,10 +137,7 @@ class _BuyerTopBarState extends State<BuyerTopBar> {
                 const SizedBox(width: 14),
               ],
               // Notifications
-              IconButton(
-                icon: const Icon(Icons.notifications_outlined, color: Colors.white, size: 22),
-                onPressed: () => NotificationsPanel.show(context),
-              ),
+              const NotificationBell(color: Colors.white),
               // Account / Visitante
               InkWell(
                 onTap: () {

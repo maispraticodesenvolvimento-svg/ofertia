@@ -8,6 +8,7 @@ import '../../../core/services/api_client.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/complete_profile_dialog.dart';
+import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/product_image.dart';
 import '../widgets/offer_editor_dialog.dart';
 import '../../../core/services/shipping_session.dart';
@@ -32,6 +33,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
 
   int _selectedImageIndex = 0;
   bool _descriptionExpanded = false;
+  String? _uid = SessionService.instance.currentUser?['uid']?.toString();
 
   final _currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
@@ -50,6 +52,13 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
 
   void _profileChanged() {
     _shipping.syncProfileDestination();
+    final uid = SessionService.instance.currentUser?['uid']?.toString();
+    if (uid != _uid) {
+      // Ofertas exclusivas dependem de quem está conectado.
+      _uid = uid;
+      if (mounted) _refreshOffers();
+      return;
+    }
     _product.then((product) => _offers.then((data) =>
         _shipping.syncOffers(product, data['sellOffers'] ?? []))).catchError((_) {});
   }
@@ -77,7 +86,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
     _offers = _api.getProductOffers(productId);
     _product.then((product) => _offers.then((data) => _shipping.syncOffers(product, data['sellOffers'] ?? []))).catchError((_) {});
     _reviews = _api.getProductReviews(productId);
-    _paymentMethods = _api.getPaymentMethods();
+    _paymentMethods = _api.getPaymentMethods()..ignore();
     _similarProducts = _product.then((p) => _api.getProducts(category: p.category));
   }
 
@@ -135,7 +144,6 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
     final notesCtrl = TextEditingController();
     bool freeShipping = false;
     String condition = 'Novo';
-    final selectedPaymentMethods = <String>{'Pix', 'Cartão de Crédito'};
 
     final saved = await showDialog<bool>(
       context: context,
@@ -204,28 +212,6 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                     ),
                   const SizedBox(height: 14),
 
-                  Text('Formas de Pagamento Aceitas:', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.grey700)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: ['Pix', 'Cartão de Crédito', 'Boleto', 'Dinheiro na entrega'].map((m) {
-                      final sel = selectedPaymentMethods.contains(m);
-                      return FilterChip(
-                        label: Text(m),
-                        selected: sel,
-                        onSelected: (val) => setDlgState(() {
-                          if (val) {
-                            selectedPaymentMethods.add(m);
-                          } else if (selectedPaymentMethods.length > 1) {
-                            selectedPaymentMethods.remove(m);
-                          }
-                        }),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 14),
-
                   TextField(
                     controller: notesCtrl,
                     maxLines: 2,
@@ -269,7 +255,6 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
           price: price,
           freeShipping: freeShipping,
           shippingPrice: 0,
-          paymentMethods: selectedPaymentMethods.toList(),
           condition: condition,
           notes: notesCtrl.text.trim(),
         );
@@ -358,7 +343,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Desejo Frete Grátis'),
                     subtitle: Text(
-                      wantFreeShipping ? 'Sua oferta já inclui o frete' : 'Você aceita combinar o frete com o vendedor',
+                      wantFreeShipping ? 'O vendedor que aceitar assume o frete' : 'Você paga o frete calculado na compra',
                       style: GoogleFonts.inter(fontSize: 11),
                     ),
                     value: wantFreeShipping,
@@ -427,6 +412,44 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
         }
       }
     }
+  }
+
+  // ── O vendedor aceita uma oferta de compra ────────────────────────────────
+  Future<void> _acceptBuyOffer(Product product, Map<String, dynamic> offer) async {
+    if (!await _ensureAuth('vender este produto')) return;
+    if (!mounted) return;
+    final complete = await CompleteProfileDialog.ensureComplete(context, actionLabel: 'vender este produto');
+    if (!complete || !mounted) return;
+    final buyer = offer['userName']?.toString() ?? 'O comprador';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Aceitar esta oferta?'),
+        content: Text(
+          'Você vende ${product.name} por ${_currency.format(offer['price'])}. '
+          '${offer['freeShipping'] == true ? 'O frete fica por sua conta.' : 'O comprador paga o frete.'} '
+          '$buyer será avisado para pagar. Envie o produto só depois da confirmação do pagamento.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Voltar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Aceitar e vender')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    String message = 'Oferta aceita! O comprador foi avisado.';
+    var failed = false;
+    try {
+      await _api.acceptBuyOffer(product.id, offer['id'].toString());
+    } catch (error) {
+      message = '$error';
+      failed = true;
+    }
+    if (!mounted) return;
+    _refreshOffers();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: failed ? AppColors.error : AppColors.success),
+    );
   }
 
   // ── Fluxo ao Clicar em "Comprar" em uma Oferta de Venda ────────────────────
@@ -508,7 +531,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
               ]),
               const SizedBox(height: 16),
 
-              // ── Bloco Superior: Fotos e Informações com Sugestão de Preço ──
+              // ── Bloco Superior: galeria e ofertas do produto ──
               Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -517,42 +540,37 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                   boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 10, offset: Offset(0, 2))],
                 ),
                 padding: EdgeInsets.all(isLarge ? 28 : (isMedium ? 20 : 16)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (isLarge || isMedium)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(width: isLarge ? 420 : 360, child: _buildGalleryDesktop(images)),
-                          const SizedBox(width: 28),
-                          Expanded(child: _buildCenterDetails(product)),
-                        ],
-                      )
-                    else
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildGalleryMobile(images),
-                          const SizedBox(height: 20),
-                          _buildCenterDetails(product),
-                        ],
-                      ),
-                  ],
+                child: FutureBuilder<Map<String, List<Map<String, dynamic>>>>(
+                  future: _offers,
+                  builder: (context, offersSnapshot) {
+                    final offerData = offersSnapshot.data ?? const <String, List<Map<String, dynamic>>>{};
+                    final sellOffers = offerData['sellOffers'] ?? const <Map<String, dynamic>>[];
+                    final buyOffers = offerData['buyOffers'] ?? const <Map<String, dynamic>>[];
+                    return isLarge || isMedium
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(width: isLarge ? 420 : 360, child: _buildGalleryDesktop(images)),
+                              const SizedBox(width: 28),
+                              Expanded(child: _buildCenterDetails(product, sellOffers, buyOffers)),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildGalleryMobile(images),
+                              const SizedBox(height: 20),
+                              _buildCenterDetails(product, sellOffers, buyOffers),
+                            ],
+                          );
+                  },
                 ),
               ),
               const SizedBox(height: 24),
 
-              // ── Bloco Inferior: Ofertas de Compra & Venda lado a lado com Ficha & Descrição ──
-              FutureBuilder<Map<String, List<Map<String, dynamic>>>>(
-                future: _offers,
-                builder: (context, snapOffers) {
-                  final offersData = snapOffers.data ?? {'sellOffers': [], 'buyOffers': []};
-                  final sellOffers = offersData['sellOffers'] ?? [];
-                  final buyOffers = offersData['buyOffers'] ?? [];
-
-                  if (isLarge) {
-                    return Row(
+              // ── Bloco Inferior: ficha técnica, descrição e avaliações ──
+              if (isLarge)
+                    Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Coluna da Esquerda: Ficha Técnica + Descrição + Avaliações
@@ -573,31 +591,23 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                         ),
                         const SizedBox(width: 24),
 
-                        // Coluna da Direita: Os 2 Elementos de OFERTAS DE VENDA e OFERTAS DE COMPRA
+                        // Coluna da Direita: formas de pagamento
                         Expanded(
                           flex: 5,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _buildSellOffersElement(product, sellOffers),
-                              const SizedBox(height: 20),
-                              _buildBuyOffersElement(product, buyOffers),
-                              const SizedBox(height: 20),
                               _buildPaymentMethodsCard(),
                             ],
                           ),
                         ),
                       ],
-                    );
-                  } else {
+                    )
+                  else
                     // Mobile / Médio: Empilhado de forma fluida
-                    return Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildSellOffersElement(product, sellOffers),
-                        const SizedBox(height: 20),
-                        _buildBuyOffersElement(product, buyOffers),
-                        const SizedBox(height: 24),
                         if (product.specs.isNotEmpty) ...[
                           _buildSpecsSection(product),
                           const SizedBox(height: 20),
@@ -605,11 +615,10 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                         _buildDescriptionSection(product),
                         const SizedBox(height: 20),
                         _buildReviewsSection(product),
+                        const SizedBox(height: 20),
+                        _buildPaymentMethodsCard(),
                       ],
-                    );
-                  }
-                },
-              ),
+                    ),
               const SizedBox(height: 32),
 
               // ── Carrossel: Produtos semelhantes ──
@@ -1134,7 +1143,11 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
   // ─────────────────────────────────────────────────────────────────────────
   // Coluna Central: Informações do produto + Sugestão de Preço
   // ─────────────────────────────────────────────────────────────────────────
-  Widget _buildCenterDetails(Product product) {
+  Widget _buildCenterDetails(
+    Product product,
+    List<Map<String, dynamic>> sellOffers,
+    List<Map<String, dynamic>> buyOffers,
+  ) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (product.brand != null && product.brand!.isNotEmpty)
         Padding(
@@ -1148,66 +1161,17 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
         Text('${product.condition ?? "Novo"}  |  Catálogo de Negociação Livre',
             style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey500)),
         const Spacer(),
-        const Icon(Icons.favorite_border, color: Color(0xFF3483FA), size: 22),
+        FavoriteButton(productId: product.id),
       ]),
       const SizedBox(height: 6),
       Text(product.name, style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.grey900, height: 1.25)),
       const SizedBox(height: 8),
 
       // Avaliação em estrelas
-      Row(children: [
-        Text('4.8', style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: const Color(0xFF3483FA))),
-        const SizedBox(width: 4),
-        ...List.generate(5, (_) => const Icon(Icons.star, size: 16, color: Color(0xFF3483FA))),
-        const SizedBox(width: 6),
-        Text('(442)', style: GoogleFonts.inter(fontSize: 13, color: AppColors.grey500)),
-      ]),
+      _buildRatingSummary(),
       const SizedBox(height: 18),
 
-      // ── Sugestão para o Preço (conforme modelo de negociação livre) ──
-      Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8F9FA),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.grey300),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.insights, size: 16, color: Color(0xFF3483FA)),
-                const SizedBox(width: 6),
-                Text('Sugestão para o preço:', style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey600, fontWeight: FontWeight.w600)),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  product.price > 0 ? _currency.format(product.price) : 'Livre para propostas',
-                  style: GoogleFonts.inter(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.grey900,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text('valor de referência', style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey500)),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Os preços reais são definidos pelos vendedores nas ofertas abaixo. Você também pode propor o valor que quer pagar.',
-              style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey600),
-            ),
-          ],
-        ),
-      ),
+      _buildProductOffersPreview(product, sellOffers, buyOffers),
 
       // Quick specs
       if (product.specs.isNotEmpty) ...[
@@ -1225,15 +1189,159 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
               ),
             )),
       ],
-      const SizedBox(height: 20),
-      Text('O que você precisa saber sobre este produto',
-          style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.grey900)),
-      const SizedBox(height: 10),
-      _buildHighlightsList(product),
+      ..._buildHighlights(product),
     ]);
   }
 
-  Widget _buildHighlightsList(Product product) {
+  /// Média real das avaliações enviadas pelos usuários.
+  Widget _buildRatingSummary() => FutureBuilder<List<Map<String, dynamic>>>(
+        future: _reviews,
+        builder: (context, snapshot) {
+          final reviews = snapshot.data;
+          final label = GoogleFonts.inter(fontSize: 13, color: AppColors.grey600);
+          if (reviews == null) return Text(' ', style: label);
+          if (reviews.isEmpty) return Text('Ainda sem avaliações', style: label);
+          final average =
+              reviews.fold<double>(0, (sum, review) => sum + ((review['stars'] as num?)?.toDouble() ?? 0)) / reviews.length;
+          return Row(children: [
+            Text(average.toStringAsFixed(1).replaceAll('.', ','),
+                style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: const Color(0xFF3483FA))),
+            const SizedBox(width: 4),
+            for (var star = 1; star <= 5; star++)
+              Icon(
+                average >= star - 0.25 ? Icons.star : average >= star - 0.75 ? Icons.star_half : Icons.star_border,
+                size: 16,
+                color: const Color(0xFF3483FA),
+              ),
+            const SizedBox(width: 6),
+            Text('(${reviews.length})', style: label),
+          ]);
+        },
+      );
+
+  Widget _buildProductOffersPreview(
+    Product product,
+    List<Map<String, dynamic>> sellOffers,
+    List<Map<String, dynamic>> buyOffers,
+  ) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _buildOfferPreviewSection(
+        product: product,
+        title: 'Ofertas de Venda',
+        type: 'sell',
+        offers: sellOffers.take(3).toList(),
+        total: sellOffers.length,
+        color: const Color(0xFF00A650),
+      ),
+      const SizedBox(height: 10),
+      _buildOfferPreviewSection(
+        product: product,
+        title: 'Ofertas de Compra',
+        type: 'buy',
+        offers: buyOffers.take(3).toList(),
+        total: buyOffers.length,
+        color: const Color(0xFF3483FA),
+      ),
+    ]);
+  }
+
+  Widget _buildOfferPreviewSection({
+    required Product product,
+    required String title,
+    required String type,
+    required List<Map<String, dynamic>> offers,
+    required int total,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.035),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(type == 'sell' ? Icons.sell_outlined : Icons.handshake_outlined, size: 17, color: color),
+          const SizedBox(width: 6),
+          Expanded(child: Text(title, style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.grey900))),
+          Text('$total', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+          TextButton(
+            onPressed: () => context.push('/buyer/offers?type=$type&productId=${Uri.encodeComponent(product.id)}'),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
+            child: Text('Ver todas', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+          ),
+        ]),
+        if (type == 'sell' && offers.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: DestinationCepField(session: _shipping, onConsult: () => _shipping.quoteProduct(product.id)),
+          ),
+        if (offers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
+            child: Text('Ainda não há ofertas.', style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey600)),
+          )
+        else
+          ...offers.map((offer) {
+            final price = (offer['price'] as num?)?.toDouble() ?? double.tryParse('${offer['price']}') ?? 0;
+            final userName = offer['userName']?.toString() ?? (type == 'sell' ? 'Vendedor' : 'Comprador');
+            final isMine = _uid != null && offer['userId'] == _uid;
+            final exclusive = offer['exclusiveTo'] != null;
+            final note = isMine
+                ? (exclusive ? 'Sua oferta, aguardando o comprador' : 'Sua oferta')
+                : exclusive
+                    ? 'Aceitou sua oferta'
+                    : null;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                const Icon(Icons.person_outline, size: 14, color: AppColors.grey500),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(userName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey700)),
+                    if (note != null) Text(note, style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+                    // O frete da oferta exclusiva é calculado só na compra.
+                    if (type == 'sell' && !exclusive && _shipping.postalCode != null)
+                      OfferShippingSummary(
+                        session: _shipping,
+                        productId: product.id,
+                        offerId: offer['id']?.toString() ?? '',
+                        freeShipping: offer['freeShipping'] == true,
+                      ),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Text(_currency.format(price), style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w800, color: color)),
+                if (!isMine)
+                  TextButton(
+                    onPressed: () => type == 'sell' ? _buyOffer(product, offer) : _acceptBuyOffer(product, offer),
+                    style: TextButton.styleFrom(
+                      foregroundColor: color,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: Text(type == 'sell' ? 'Comprar' : 'Aceitar', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+              ]),
+            );
+          }),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: type == 'sell' ? () => _openCreateSellOfferDialog(product) : () => _openCreateBuyOfferDialog(product),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 4)),
+            icon: Icon(Icons.add, size: 15, color: color),
+            label: Text(type == 'sell' ? 'Adicionar oferta de venda' : 'Fazer oferta de compra', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// Só mostra o que foi cadastrado; sem informações, a seção não aparece.
+  List<Widget> _buildHighlights(Product product) {
     final bullets = <String>[];
     for (final e in product.specs.entries) { bullets.add('${e.key}: ${e.value}'); }
     if (bullets.length < 3 && product.description.isNotEmpty) {
@@ -1242,19 +1350,20 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
         if (!bullets.contains(l)) bullets.add(l.replaceFirst(RegExp(r'^[-•*]\s*'), ''));
       }
     }
-    if (bullets.isEmpty) {
-      bullets.addAll(['Produto autêntico com garantia.', 'Envio rápido com rastreamento.', 'Disponível para pronta entrega.']);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: bullets.take(5).map((b) => Padding(
+    if (bullets.isEmpty) return const [];
+    return [
+      const SizedBox(height: 20),
+      Text('O que você precisa saber sobre este produto',
+          style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.grey900)),
+      const SizedBox(height: 10),
+      ...bullets.take(5).map((b) => Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Padding(padding: EdgeInsets.only(top: 5, right: 8), child: Icon(Icons.circle, size: 6, color: AppColors.grey600)),
               Expanded(child: Text(b, style: GoogleFonts.inter(fontSize: 13, color: AppColors.grey700, height: 1.4))),
             ]),
-          )).toList(),
-    );
+          )),
+    ];
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -1265,16 +1374,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
       future: _paymentMethods,
       builder: (context, snap) {
         final methods = snap.data ?? [];
-        if (methods.isEmpty && snap.connectionState != ConnectionState.done) {
-          return const SizedBox.shrink();
-        }
-        final display = methods.isNotEmpty
-            ? methods
-            : [
-                {'id': 'pix', 'name': 'Pix'},
-                {'id': 'credit_card', 'name': 'Cartão de Crédito'},
-                {'id': 'boleto', 'name': 'Boleto Bancário'},
-              ];
+        if (methods.isEmpty) return const SizedBox.shrink();
 
         return Container(
           padding: const EdgeInsets.all(16),
@@ -1287,7 +1387,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
             Text('Meios de pagamento aceitos',
                 style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.grey900)),
             const SizedBox(height: 14),
-            ...display.map((m) => _paymentMethodRow(m)),
+            ...methods.map((m) => _paymentMethodRow(m)),
           ]),
         );
       },
@@ -1297,23 +1397,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
   Widget _paymentMethodRow(Map<String, dynamic> method) {
     final id = method['id']?.toString() ?? '';
     final name = method['name']?.toString() ?? '';
-    final sub = method['subtitle']?.toString();
-
-    String subtitle;
-    if (sub != null && sub.isNotEmpty) {
-      subtitle = sub;
-    } else {
-      subtitle = switch (id) {
-        'pix' => 'Transferência instantânea',
-        'credit_card' => 'Pague em até 12x sem juros',
-        'debit_card' => 'Débito em conta corrente',
-        'boleto' => 'Vence em até 3 dias úteis',
-        'bank_transfer' => 'TED / DOC',
-        'mercado_pago' => 'Parcelado com proteção',
-        'cash' => 'Apenas para retirada presencial',
-        _ => '',
-      };
-    }
+    final subtitle = method['subtitle']?.toString() ?? '';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -1577,7 +1661,7 @@ class _SimilarProductCard extends StatelessWidget {
                   style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.grey900),
                 ),
                 Text(
-                  'Sugestão de preço',
+                  'Preço do catálogo',
                   style: GoogleFonts.inter(fontSize: 10, color: AppColors.grey500),
                 ),
               ]),

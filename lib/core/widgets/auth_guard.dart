@@ -17,6 +17,7 @@ class AuthGuard extends StatefulWidget {
     this.message = 'Você precisa estar conectado à sua conta para acessar esta página.',
     this.icon = Icons.lock_outline_rounded,
     this.adminOnly = false,
+    this.placeholder,
   });
 
   final Widget child;
@@ -24,6 +25,9 @@ class AuthGuard extends StatefulWidget {
   final String message;
   final IconData icon;
   final bool adminOnly;
+
+  /// Exibido enquanto a sessão é conferida, no lugar do indicador padrão.
+  final Widget? placeholder;
 
   @override
   State<AuthGuard> createState() => _AuthGuardState();
@@ -69,9 +73,14 @@ class _AuthGuardState extends State<AuthGuard> {
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>?>(
       future: _authCheck,
+      // Com sessão já conhecida a página abre na hora e a conferência segue em segundo plano.
+      initialData: widget.adminOnly || !SessionService.instance.isAuthenticated
+          ? null
+          : SessionService.instance.currentUser,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
+        // Mantém a tela montada em reconferências; recriá-la repetiria todas as requisições.
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+          return widget.placeholder ?? const Scaffold(
             backgroundColor: AppColors.background,
             body: Center(
               child: CircularProgressIndicator(),
@@ -95,7 +104,8 @@ class _AuthGuardState extends State<AuthGuard> {
               );
             }
           }
-          return widget.child;
+          // Outro usuário = outro estado: nunca reaproveita os dados da conta anterior.
+          return KeyedSubtree(key: ValueKey(user['uid']), child: widget.child);
         }
 
         // Não autenticado -> exibe elemento exigindo autenticação

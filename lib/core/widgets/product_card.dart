@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../models/product.dart';
 import '../theme/app_theme.dart';
+import 'favorite_button.dart';
 import 'product_image.dart';
 
 class ProductCard extends StatefulWidget {
@@ -50,6 +51,11 @@ class _ProductCardState extends State<ProductCard> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
                     child: ProductImage(dataUrl: product.imageDataUrl),
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: FavoriteButton(productId: product.id, size: 20, onImage: true),
                   ),
                   if (oldPrice != null && oldPrice > product.price)
                     Positioned(

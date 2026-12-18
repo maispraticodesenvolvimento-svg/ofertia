@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../widgets/account_desktop_shell.dart';
 import 'buyer_user_hub_screen.dart';
 
 class BuyerAccountScreen extends StatefulWidget {
@@ -26,7 +27,8 @@ class _BuyerAccountScreenState extends State<BuyerAccountScreen> {
 
     return Column(
       children: [
-        AnimatedSwitcher(
+        // No desktop a barra lateral e o título da seção substituem este cabeçalho.
+        if (!isAccountDesktop(context)) AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
           switchInCurve: Curves.easeOut,
           switchOutCurve: Curves.easeIn,
@@ -57,7 +59,7 @@ class _BuyerAccountScreenState extends State<BuyerAccountScreen> {
                   ),
                 ),
         ),
-        Expanded(child: BuyerUserHubScreen(onTabSelectionChanged: _handleTabSelection)),
+        Expanded(key: const ValueKey('account-hub'), child: BuyerUserHubScreen(onTabSelectionChanged: _handleTabSelection)),
       ],
     );
   }

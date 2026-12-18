@@ -89,6 +89,12 @@ class AdminSidebar extends StatelessWidget {
                   isActive: location.contains('/admin/orders'),
                 ),
                 _SidebarItem(
+                  icon: Icons.pix,
+                  label: 'Saques',
+                  route: '/admin/withdrawals',
+                  isActive: location.contains('/admin/withdrawals'),
+                ),
+                _SidebarItem(
                   icon: Icons.people_outline,
                   label: 'Clientes',
                   route: '/admin/clients',
