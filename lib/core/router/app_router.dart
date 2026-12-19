@@ -169,6 +169,7 @@ final GoRouter appRouter = GoRouter(
               child: OrderScreen(
                 orderId: state.pathParameters['id']!,
                 returnedFromPayment: state.uri.queryParameters['retorno'] == 'sucesso',
+                openChat: state.uri.queryParameters['chat'] == '1',
               ),
             ),
           ),

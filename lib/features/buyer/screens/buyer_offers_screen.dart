@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/reputation.dart';
 
 class BuyerOffersScreen extends StatefulWidget {
   const BuyerOffersScreen({super.key, this.initialType = 'sell', required this.productId, this.api});
@@ -256,6 +257,10 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
               if (offer['freeShipping'] == true) _meta(Icons.local_shipping_outlined, 'Frete grátis'),
               if (isSell) _meta(Icons.inventory_2_outlined, '${offer['productStock'] ?? 0} em estoque'),
             ]),
+            if (offer['userReputation'] case final Map<String, dynamic> reputation) ...[
+              const SizedBox(height: 4),
+              ReputationLabel(reputation: reputation),
+            ],
             if ((offer['notes']?.toString() ?? '').isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(offer['notes'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey600)),

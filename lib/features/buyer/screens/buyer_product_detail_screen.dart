@@ -1309,6 +1309,7 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
               key: ValueKey('offer-${offer['id']}'),
               userName: userName,
               price: _currency.format(price),
+              reputation: offer['userReputation'] as Map<String, dynamic>?,
               note: note,
               color: color,
               actionLabel: isMine ? (exclusive ? 'Reservada' : 'Editar') : (type == 'sell' ? 'Comprar' : 'Aceitar'),

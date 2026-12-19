@@ -145,6 +145,36 @@ class ApiClient {
     ));
   }
 
+  // ── Conversa, reclamação e avaliação do pedido ────────────────────────────
+  Uri _orderUri(String id, String path) => _uri('/api/orders/${Uri.encodeComponent(id)}/$path');
+
+  Future<Map<String, dynamic>> getOrderChat(String id, {bool asAdmin = false}) async =>
+      _decodeResponse(await _client.get(_orderUri(id, 'messages${asAdmin ? '?asAdmin=true' : ''}')));
+
+  Future<void> sendOrderMessage(String id, String text, {bool asAdmin = false}) async {
+    _decodeResponse(await _client.post(_orderUri(id, 'messages'),
+        headers: _contentHeaders, body: jsonEncode({'text': text, if (asAdmin) 'asAdmin': true})));
+  }
+
+  Future<void> openDispute(String id, {required String reason, required String description}) async {
+    _decodeResponse(await _client.post(_orderUri(id, 'dispute'),
+        headers: _contentHeaders, body: jsonEncode({'reason': reason, 'description': description})));
+  }
+
+  Future<void> resolveDispute(String id, {bool asAdmin = false}) async {
+    _decodeResponse(await _client.patch(_orderUri(id, 'dispute'),
+        headers: _contentHeaders, body: jsonEncode({if (asAdmin) 'asAdmin': true})));
+  }
+
+  Future<void> rateOrder(String id, {required int stars, required String comment}) async {
+    _decodeResponse(await _client.post(_orderUri(id, 'rating'),
+        headers: _contentHeaders, body: jsonEncode({'stars': stars, 'comment': comment})));
+  }
+
+  /// Notas da pessoa como vendedora ('seller') e como compradora ('buyer').
+  Future<Map<String, dynamic>> getReputation(String uid) async =>
+      _decodeResponse(await _client.get(_uri('/api/users/${Uri.encodeComponent(uid)}/reputation')));
+
   /// Devolve 'url' com a página da Stripe, ou nulo quando o pagamento é simulado.
   Future<Map<String, dynamic>> startPayment(String orderId) async => _decodeResponse(
       await _client.post(_uri('/api/orders/${Uri.encodeComponent(orderId)}/payment')));
