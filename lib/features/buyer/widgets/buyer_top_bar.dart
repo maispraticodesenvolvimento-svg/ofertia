@@ -175,19 +175,21 @@ class _BuyerTopBarState extends State<BuyerTopBar> {
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
-              // Switch to admin
-              OutlinedButton.icon(
-                onPressed: () => context.go('/admin/dashboard'),
-                icon: const Icon(Icons.admin_panel_settings_outlined, size: 14),
-                label: Text('Admin', style: GoogleFonts.inter(fontSize: 11)),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white30),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: Size.zero,
+              // Atalho para o painel, só para administradores.
+              if (session.isAdmin) ...[
+                const SizedBox(width: 16),
+                OutlinedButton.icon(
+                  onPressed: () => context.go('/admin/dashboard'),
+                  icon: const Icon(Icons.admin_panel_settings_outlined, size: 14),
+                  label: Text('Admin', style: GoogleFonts.inter(fontSize: 11)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white30),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    minimumSize: Size.zero,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         );
