@@ -14,6 +14,7 @@ import '../widgets/offer_card.dart';
 import '../widgets/offer_editor_dialog.dart';
 import '../../../core/services/shipping_session.dart';
 import '../../../core/widgets/shipping_widgets.dart';
+import '../../../core/widgets/sticky_side_row.dart';
 
 class BuyerProductDetailScreen extends StatefulWidget {
   const BuyerProductDetailScreen({super.key, required this.productId});
@@ -559,13 +560,12 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                     final sellOffers = offerData['sellOffers'] ?? const <Map<String, dynamic>>[];
                     final buyOffers = offerData['buyOffers'] ?? const <Map<String, dynamic>>[];
                     return isLarge || isMedium
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(width: isLarge ? 420 : 360, child: _buildGalleryDesktop(images)),
-                              const SizedBox(width: 28),
-                              Expanded(child: _buildCenterDetails(product, sellOffers, buyOffers)),
-                            ],
+                        ? StickySideRow(
+                            sideWidth: isLarge ? 420 : 360,
+                            gap: 28,
+                            topInset: 16,
+                            side: _buildGalleryDesktop(images),
+                            content: _buildCenterDetails(product, sellOffers, buyOffers),
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

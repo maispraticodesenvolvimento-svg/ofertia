@@ -47,6 +47,10 @@ void main() {
     await open(tester, offers: [{'id': 's1', 'price': 10}, reserved]);
     final screen = tester.widget<BuyerCheckoutConfirmationScreen>(find.byType(BuyerCheckoutConfirmationScreen));
     expect(screen.offer['id'], 's9');
+    double cardTop(String title) => tester
+        .getTopLeft(find.ancestor(of: find.textContaining(title), matching: find.byType(Container)).first)
+        .dy;
+    expect(cardTop('Resumo do Pedido'), cardTop('Seus Dados Pessoais'));
     await tester.tap(find.text('Voltar ao produto'));
     await tester.pumpAndSettle();
     expect(find.text('produto p1'), findsOneWidget);
