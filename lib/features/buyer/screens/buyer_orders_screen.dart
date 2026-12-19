@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/order_format.dart';
 
 class BuyerOrdersScreen extends StatefulWidget {
   const BuyerOrdersScreen({super.key});
@@ -47,9 +49,8 @@ class _BuyerOrdersScreenState extends State<BuyerOrdersScreen> {
     final entries = (order['items'] as List?)?.whereType<Map>().toList() ?? [];
     final productNames = entries.map((entry) => entry['name']?.toString() ?? '').where((name) => name.isNotEmpty).join(', ');
     final time = DateTime.fromMillisecondsSinceEpoch(int.tryParse('${order['createdAt']}') ?? 0);
-    final status = order['status']?.toString() ?? 'pending';
     final amount = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format((order['total'] as num?)?.toDouble() ?? 0);
-    return Container(
+    return InkWell(onTap: () => context.go('/buyer/order/${order['id']}'), child: Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.grey200)),
@@ -61,11 +62,11 @@ class _BuyerOrdersScreenState extends State<BuyerOrdersScreen> {
           Text(productNames, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey600)),
           Text(DateFormat.yMMMd('pt_BR').format(time), style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey400)),
         ])),
-        Text(status, style: GoogleFonts.inter(fontSize: 12, color: AppColors.primary)),
+        Text(orderStatusLabel(order), style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: orderStatusColor(order))),
         const SizedBox(width: 14),
         Text(amount, style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700)),
       ]),
-    );
+    ));
   }
 
   Widget _empty(String message, IconData icon) => Container(

@@ -2,15 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../buyer/widgets/notifications_panel.dart';
+import '../../../core/services/session_service.dart';
+import '../../buyer/widgets/notification_bell.dart';
 
 class AdminTopBar extends StatelessWidget {
   const AdminTopBar({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    const email = 'Conta administrativa';
-    final initials = email.isEmpty ? 'A' : email.substring(0, email.length > 1 ? 2 : 1).toUpperCase();
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: SessionService.instance,
+        builder: (context, _) => _bar(context),
+      );
+
+  Widget _bar(BuildContext context) {
+    final name = SessionService.instance.displayName;
+    final initials = name.substring(0, name.length > 1 ? 2 : 1).toUpperCase();
     return Container(
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -30,6 +36,11 @@ class AdminTopBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: TextField(
+                textInputAction: TextInputAction.search,
+                onSubmitted: (value) {
+                  final query = value.trim();
+                  if (query.isNotEmpty) context.go('/admin/search?q=${Uri.encodeQueryComponent(query)}');
+                },
                 textAlignVertical: TextAlignVertical.center,
                 decoration: InputDecoration(
                   hintText: 'Buscar produtos, usuários, pedidos...',
@@ -63,10 +74,7 @@ class AdminTopBar extends StatelessWidget {
           ),
           const SizedBox(width: 16),
           // Bell with badge
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined, color: AppColors.grey600),
-            onPressed: () => NotificationsPanel.show(context),
-          ),
+          const NotificationBell(color: AppColors.grey600, size: 24),
           const SizedBox(width: 8),
           // User avatar
           Row(
@@ -87,14 +95,14 @@ class AdminTopBar extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(email,
+                  Text(name,
                     style: GoogleFonts.inter(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: AppColors.grey800,
                     ),
                   ),
-                  Text('Conta autenticada',
+                  Text('Administrador',
                     style: GoogleFonts.inter(
                       fontSize: 11,
                       color: AppColors.grey500,

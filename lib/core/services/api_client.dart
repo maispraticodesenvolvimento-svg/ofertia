@@ -119,18 +119,140 @@ class ApiClient {
     _decodeResponse(response);
   }
 
-  Future<List<Map<String, dynamic>>> getOrders({bool all = false}) async {
+  /// Compras do usuário; com [sales], as vendas dele; com [all], todos (admin).
+  Future<List<Map<String, dynamic>>> getOrders({bool all = false, bool sales = false}) async {
     final response = await _client.get(
-      _uri('/api/orders').replace(queryParameters: all ? {'all': 'true'} : null),
+      _uri('/api/orders').replace(
+        queryParameters: all ? {'all': 'true'} : sales ? {'sales': 'true'} : null,
+      ),
     );
     return _readItems(_decodeResponse(response));
   }
 
-  Future<Map<String, dynamic>> createOrder(String productId, {int quantity = 1}) async {
+  /// Devolve o pedido, o papel do usuário nele e o modo de pagamento do servidor.
+  Future<Map<String, dynamic>> getOrder(String id) async => _decodeResponse(
+      await _client.get(_uri('/api/orders/${Uri.encodeComponent(id)}?sync=true')));
+
+  Future<void> updateOrder(String id, String action, {String? trackingCode, bool asAdmin = false}) async {
+    _decodeResponse(await _client.patch(
+      _uri('/api/orders/${Uri.encodeComponent(id)}'),
+      headers: _contentHeaders,
+      body: jsonEncode({
+        'action': action,
+        if (trackingCode != null) 'trackingCode': trackingCode,
+        if (asAdmin) 'asAdmin': true,
+      }),
+    ));
+  }
+
+  /// Devolve 'url' com a página da Stripe, ou nulo quando o pagamento é simulado.
+  Future<Map<String, dynamic>> startPayment(String orderId) async => _decodeResponse(
+      await _client.post(_uri('/api/orders/${Uri.encodeComponent(orderId)}/payment')));
+
+  Future<void> simulatePayment(String orderId, {required bool approved}) async {
+    _decodeResponse(await _client.post(
+      _uri('/api/orders/${Uri.encodeComponent(orderId)}/payment'),
+      headers: _contentHeaders,
+      body: jsonEncode({'simulate': approved ? 'approved' : 'declined'}),
+    ));
+  }
+
+  // ── Favoritos ─────────────────────────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> getFavorites() async =>
+      _readItems(_decodeResponse(await _client.get(_uri('/api/user/favorites'))));
+
+  Future<List<String>> getFavoriteIds() async {
+    final ids = _decodeResponse(await _client.get(_uri('/api/user/favorites?ids=true')))['ids'];
+    return ids is List ? ids.map((id) => '$id').toList() : [];
+  }
+
+  Future<void> setFavorite(String productId, bool favorite) async {
+    final uri = _uri('/api/user/favorites');
+    final body = jsonEncode({'productId': productId});
+    _decodeResponse(favorite
+        ? await _client.put(uri, headers: _contentHeaders, body: body)
+        : await _client.delete(uri, headers: _contentHeaders, body: body));
+  }
+
+  // ── Saques (admin) ────────────────────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> getWithdrawals() async =>
+      _readItems(_decodeResponse(await _client.get(_uri('/api/admin/withdrawals'))));
+
+  Future<void> reviewWithdrawal({required String userId, required String id, required bool approve}) async {
+    _decodeResponse(await _client.patch(
+      _uri('/api/admin/withdrawals'),
+      headers: _contentHeaders,
+      body: jsonEncode({'userId': userId, 'id': id, 'status': approve ? 'approved' : 'rejected'}),
+    ));
+  }
+
+  /// Categoria e miniatura dos produtos comprados (ou vendidos), por id do produto.
+  Future<Map<String, Map<String, dynamic>>> getOrderProducts({bool sales = false}) async {
+    final response = await _client.get(
+      _uri('/api/orders').replace(queryParameters: {if (sales) 'sales': 'true', 'products': 'true'}),
+    );
+    final products = _decodeResponse(response)['products'];
+    if (products is! Map) return {};
+    return {
+      for (final entry in products.entries)
+        if (entry.value is Map) entry.key.toString(): Map<String, dynamic>.from(entry.value as Map),
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> calculateShippingQuote({
+    required String productId,
+    required String offerId,
+    required String destinationPostalCode,
+    int quantity = 1,
+  }) async {
+    final response = await _client.post(
+      _uri('/api/shipping/quote'),
+      headers: _contentHeaders,
+      body: jsonEncode({
+        'productId': productId,
+        'offerId': offerId,
+        'destinationPostalCode': destinationPostalCode,
+        'quantity': quantity,
+      }),
+    );
+    return _readItems(_decodeResponse(response));
+  }
+
+  Future<List<Map<String, dynamic>>> quoteProductShipping(String productId, String postalCode) async {
+    final items = <Map<String, dynamic>>[];
+    int? offset = 0;
+    while (offset != null) {
+      final response = await _client.post(
+        _uri('/api/shipping/product'),
+        headers: _contentHeaders,
+        body: jsonEncode({'productId': productId, 'destinationPostalCode': postalCode, 'offset': offset}),
+      );
+      final result = _decodeResponse(response);
+      items.addAll(_readItems(result));
+      offset = result['nextOffset'] is int ? result['nextOffset'] as int : null;
+    }
+    return items;
+  }
+
+  Future<Map<String, dynamic>> createOrder(
+    String productId, {
+    int quantity = 1,
+    String? offerId,
+    String? shippingServiceId,
+    double? acceptedShippingPrice,
+    String? paymentMethod,
+  }) async {
     final response = await _client.post(
       _uri('/api/orders'),
       headers: _contentHeaders,
-      body: jsonEncode({'productId': productId, 'quantity': quantity}),
+      body: jsonEncode({
+        'productId': productId,
+        'quantity': quantity,
+        if (offerId != null) 'offerId': offerId,
+        if (shippingServiceId != null) 'shippingServiceId': shippingServiceId,
+        if (acceptedShippingPrice != null) 'acceptedShippingPrice': acceptedShippingPrice,
+        if (paymentMethod != null) 'paymentMethod': paymentMethod,
+      }),
     );
     return _decodeResponse(response)['item'] as Map<String, dynamic>;
   }
@@ -179,14 +301,20 @@ class ApiClient {
     _decodeResponse(response);
   }
 
-  Future<List<Map<String, dynamic>>> getBanners() async {
-    final response = await _client.get(_uri('/api/banners'));
+  Future<List<Map<String, dynamic>>> getBanners({bool mobile = false}) async {
+    final uri = _uri('/api/banners').replace(
+      queryParameters: mobile ? {'variant': 'mobile'} : null,
+    );
+    final response = await _client.get(uri);
     return _readItems(_decodeResponse(response));
   }
 
-  Future<void> deleteBanner(String id) async {
+  Future<void> deleteBanner(String id, {bool mobile = false}) async {
+    final uri = _uri('/api/banners/${Uri.encodeComponent(id)}').replace(
+      queryParameters: mobile ? {'variant': 'mobile'} : null,
+    );
     final response = await _client.delete(
-      _uri('/api/banners/${Uri.encodeComponent(id)}'),
+      uri,
     );
     _decodeResponse(response);
   }
@@ -300,6 +428,13 @@ class ApiClient {
     return {'sellOffers': sell, 'buyOffers': buy};
   }
 
+  Future<List<Map<String, dynamic>>> getMarketplaceOffers({String type = 'all'}) async {
+    final response = await _client.get(
+      _uri('/api/offers').replace(queryParameters: type == 'all' ? null : {'type': type}),
+    );
+    return _readItems(_decodeResponse(response));
+  }
+
   Future<Map<String, dynamic>> createProductOffer(
     String productId, {
     required String type, // 'sell' ou 'buy'
@@ -326,6 +461,15 @@ class ApiClient {
     return _decodeResponse(response)['item'] as Map<String, dynamic>;
   }
 
+  /// O vendedor aceita uma oferta de compra e o comprador passa a poder pagá-la.
+  Future<void> acceptBuyOffer(String productId, String offerId) async {
+    _decodeResponse(await _client.post(
+      _uri('/api/products/${Uri.encodeComponent(productId)}/offers/accept'),
+      headers: _contentHeaders,
+      body: jsonEncode({'offerId': offerId}),
+    ));
+  }
+
   // ── Ofertas do Usuário Logado ─────────────────────────────────────────────
   Future<Map<String, dynamic>> getUserOffers() async {
     final response = await _client.get(_uri('/api/user/offers'));
@@ -339,6 +483,15 @@ class ApiClient {
       _uri('/api/user/offers').replace(queryParameters: params),
     );
     _decodeResponse(response);
+  }
+
+  Future<Map<String, dynamic>> updateProductOffer(String productId, String offerId, Map<String, dynamic> data) async {
+    final response = await _client.patch(
+      _uri('/api/products/${Uri.encodeComponent(productId)}/offers'),
+      headers: _contentHeaders,
+      body: jsonEncode({'offerId': offerId, ...data}),
+    );
+    return _decodeResponse(response)['item'] as Map<String, dynamic>;
   }
 
   // ── Financeiro e Faturamento do Usuário ──────────────────────────────────
@@ -364,18 +517,9 @@ class ApiClient {
     return _decodeResponse(response)['item'] as Map<String, dynamic>;
   }
 
-  // ── Payment Methods (via settings) ───────────────────────────────────────
-  Future<List<Map<String, dynamic>>> getPaymentMethods() async {
-    final response = await _client.get(_uri('/api/admin/settings'));
-    final data = _decodeResponse(response)['item'];
-    if (data is Map) {
-      final methods = data['paymentMethods'];
-      if (methods is List) {
-        return methods.whereType<Map<String, dynamic>>().toList();
-      }
-    }
-    return [];
-  }
+  // ── Formas de pagamento ligadas pelo admin ───────────────────────────────
+  Future<List<Map<String, dynamic>>> getPaymentMethods() async =>
+      _readItems(_decodeResponse(await _client.get(_uri('/api/payment-methods'))));
 
   Future<String> uploadImage({
     required String collection,
@@ -418,15 +562,18 @@ class ApiClient {
 
     if (decoded is Map<String, dynamic>) {
       if (response.statusCode >= 200 && response.statusCode < 300) return decoded;
-      throw ApiException(decoded['error']?.toString() ?? 'Erro ${response.statusCode} no backend.');
+      throw ApiException(decoded['error']?.toString() ?? 'Erro ${response.statusCode} no backend.',
+          statusCode: response.statusCode, data: decoded);
     }
     throw const ApiException('Resposta inválida do backend.');
   }
 }
 
 class ApiException implements Exception {
-  const ApiException(this.message);
+  const ApiException(this.message, {this.statusCode, this.data});
   final String message;
+  final int? statusCode;
+  final Map<String, dynamic>? data;
 
   @override
   String toString() => message;

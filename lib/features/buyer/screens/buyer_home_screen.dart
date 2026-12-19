@@ -8,6 +8,7 @@ import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import '../../../core/models/product.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/product_image.dart';
 
 class BuyerHomeScreen extends StatefulWidget {
@@ -28,8 +29,16 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
 
   Future<_HomeData> _load() async {
     final api = ApiClient();
-    final results = await Future.wait([api.getProducts(), api.getBanners()]);
-    return _HomeData(results[0] as List<Product>, results[1] as List<Map<String, dynamic>>);
+    final results = await Future.wait([
+      api.getProducts(),
+      api.getBanners(),
+      api.getBanners(mobile: true),
+    ]);
+    return _HomeData(
+      results[0] as List<Product>,
+      results[1] as List<Map<String, dynamic>>,
+      results[2] as List<Map<String, dynamic>>,
+    );
   }
 
   @override
@@ -45,10 +54,14 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
 
       final data = snapshot.data!;
       final products = data.products;
-      final firstProducts = products.take(6).toList();
-      final remainingProducts = products.skip(6).toList();
       final width = MediaQuery.sizeOf(context).width;
       final wide = width > 960;
+      final compact = width <= 600;
+      final banners = compact && data.mobileBanners.isNotEmpty
+          ? data.mobileBanners
+          : data.banners;
+      final firstProducts = products.take(6).toList();
+      final remainingProducts = products.skip(6).toList();
       final horizontalPadding = wide ? 24.0 : 16.0;
 
       return Container(
@@ -56,8 +69,20 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            if (data.banners.isNotEmpty)
-              _BannerSlider(banners: data.banners, wide: wide),
+            if (banners.isNotEmpty)
+              compact
+                  ? _MobileBannerArea(
+                      child: _BannerSlider(
+                        banners: banners,
+                        wide: wide,
+                        compact: true,
+                      ),
+                    )
+                  : _BannerSlider(
+                      banners: banners,
+                      wide: wide,
+                      compact: false,
+                    ),
             Padding(
               padding: EdgeInsets.fromLTRB(
                 horizontalPadding,
@@ -67,49 +92,113 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
               ),
               child: _buildTrustSection(wide),
             ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                20,
-                horizontalPadding,
-                28,
+            if (compact) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: products.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _empty(
+                          'Ainda não há produtos em destaque.',
+                          Icons.inventory_2_outlined,
+                        ),
+                      )
+                    : _buildFeaturedProducts(
+                        firstProducts,
+                        width - horizontalPadding * 2,
+                        compact: true,
+                      ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (products.isEmpty)
-                    _empty(
-                      'Ainda não há produtos em destaque.',
-                      Icons.inventory_2_outlined,
-                    )
-                  else
-                    _buildFeaturedProducts(
-                      firstProducts,
-                      width - horizontalPadding * 2,
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  remainingProducts.isNotEmpty ? 24 : 20,
+                  horizontalPadding,
+                  28,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (remainingProducts.isNotEmpty)
+                      _buildMoreProducts(remainingProducts),
+                    const SizedBox(height: 20),
+                    Align(
+                      alignment: Alignment.center,
+                      child: TextButton(
+                        onPressed: () => context.go('/buyer/products'),
+                        child: const Text('Ver todos os produtos'),
+                      ),
                     ),
-
-                  if (remainingProducts.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    _buildMoreProducts(remainingProducts),
                   ],
-                  const SizedBox(height: 20),
-                  Align(
-                    alignment: Alignment.center,
-                    child: TextButton(
-                      onPressed: () => context.go('/buyer/products'),
-                      child: const Text('Ver todos os produtos'),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ] else
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  20,
+                  horizontalPadding,
+                  28,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (products.isEmpty)
+                      _empty(
+                        'Ainda não há produtos em destaque.',
+                        Icons.inventory_2_outlined,
+                      )
+                    else
+                      _buildFeaturedProducts(
+                        firstProducts,
+                        width - horizontalPadding * 2,
+                        compact: false,
+                      ),
+                    if (remainingProducts.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      _buildMoreProducts(remainingProducts),
+                    ],
+                    const SizedBox(height: 20),
+                    Align(
+                      alignment: Alignment.center,
+                      child: TextButton(
+                        onPressed: () => context.go('/buyer/products'),
+                        child: const Text('Ver todos os produtos'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       );
     },
   );
 
-  Widget _buildFeaturedProducts(List<Product> products, double availableWidth) {
+  Widget _buildFeaturedProducts(
+    List<Product> products,
+    double availableWidth, {
+    required bool compact,
+  }) {
+    if (compact) {
+      const spacing = 12.0;
+      const cardHeight = 280.0;
+      final cardWidth = (availableWidth - spacing) / 2;
+      return SizedBox(
+        height: cardHeight,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          scrollDirection: Axis.horizontal,
+          itemCount: products.length,
+          separatorBuilder: (_, _) => const SizedBox(width: spacing),
+          itemBuilder: (context, index) => _FeaturedProductCard(
+            product: products[index],
+            width: cardWidth,
+          ),
+        ),
+      );
+    }
+
     const spacing = 12.0;
     final cardWidth = ((availableWidth - spacing * 5) / 6)
         .clamp(174.0, 220.0)
@@ -184,117 +273,149 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
     final cards = [
       _TrustCardData(
         icon: Icons.local_shipping_rounded,
-        title: 'Envio garantido',
+        title: 'Envio Garantido',
         subtitle: 'chegamos sempre',
       ),
       _TrustCardData(
         icon: Icons.attach_money_rounded,
-        title: 'Pagamento seguro',
+        title: 'Pagamento Seguro',
         subtitle: 'protegemos seu dinheiro',
       ),
       _TrustCardData(
         icon: Icons.replay_rounded,
-        title: 'Devolução grátis',
+        title: 'Devolução Grátis',
         subtitle: 'até 30 dias',
       ),
     ];
 
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: wide ? 24 : 16, vertical: 24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x08000000),
-            blurRadius: 10,
-            offset: Offset(0, 2),
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: wide ? 760 : 260),
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(
+            horizontal: wide ? 16 : 12,
+            vertical: wide ? 12 : 4,
           ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(
-            'Cuidamos de cada compra',
-            style: GoogleFonts.inter(
-              fontSize: wide ? 22 : 18,
-              fontWeight: FontWeight.w800,
-              color: AppColors.grey900,
-            ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.grey200),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x08000000),
+                blurRadius: 8,
+                offset: Offset(0, 1),
+              ),
+            ],
           ),
-          const SizedBox(height: 20),
-          if (wide)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: cards.map((c) => Expanded(child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: _buildTrustCard(c),
-              ))).toList(),
-            )
-          else
-            Column(
-              children: cards.map((c) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _buildTrustCard(c),
-              )).toList(),
-            ),
-          const SizedBox(height: 16),
-          Text(
-            'Diante de qualquer eventualidade e a qualquer momento, sua compra está garantida.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              color: AppColors.grey600,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
+          child: wide
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Cuidamos de cada compra',
+                      style: GoogleFonts.inter(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.grey900,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: cards
+                          .map(
+                            (card) => Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                child: _buildTrustCard(card),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: cards
+                      .map((card) => _buildTrustIcon(card, showLabel: true))
+                      .toList(),
+                ),
+        ),
       ),
     );
   }
 
   Widget _buildTrustCard(_TrustCardData data) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFBF4D9), // Amarelo suave idêntico ao Mercado Livre
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _buildTrustIcon(data),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                data.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.grey900,
+                ),
+              ),
+              Text(
+                data.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 10,
+                  color: AppColors.grey500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTrustIcon(_TrustCardData data, {bool showLabel = false}) {
+    return Tooltip(
+      message: data.title,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFE600),
-              borderRadius: BorderRadius.circular(12),
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFE600),
+              shape: BoxShape.circle,
             ),
-            child: Icon(data.icon, color: Colors.black87, size: 24),
+            child: Icon(data.icon, color: Colors.black87, size: 20),
           ),
-          const SizedBox(height: 10),
-          Text(
-            data.title,
-            style: GoogleFonts.inter(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.grey900,
+          if (showLabel) ...[
+            const SizedBox(height: 2),
+            Text(
+              data.title,
+              maxLines: 1,
+              softWrap: false,
+              style: GoogleFonts.inter(
+                fontSize: 7,
+                fontWeight: FontWeight.w500,
+                color: AppColors.grey900,
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            data.subtitle,
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              color: AppColors.grey700,
-            ),
-          ),
+          ],
         ],
       ),
     );
   }
-
   Widget _empty(String message, IconData icon) => Container(
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
@@ -309,23 +430,66 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
 }
 
 // ---------------------------------------------------------------------------
-// Slide infinito estilo Mercado Livre:
-// - Largura total (edge-to-edge), sem margem, sem bordas arredondadas.
+// Carrossel infinito de banners:
+// - No mobile, centraliza o slide ativo e mostra parte dos vizinhos.
 // - Transição automática com timer (autoplay).
 // - Sem piscadas (gapless playback e renderização direta).
 // ---------------------------------------------------------------------------
+class _MobileBannerArea extends StatelessWidget {
+  const _MobileBannerArea({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const topGap = 5.0;
+        final bannerHeight = constraints.maxWidth / 2.15;
+
+        return SizedBox(
+          height: bannerHeight + topGap,
+          child: Stack(
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: bannerHeight / 2 + topGap,
+                child: const ColoredBox(color: AppColors.primary),
+              ),
+              Positioned(
+                top: topGap,
+                left: 0,
+                right: 0,
+                height: bannerHeight,
+                child: child,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _BannerSlider extends StatefulWidget {
-  const _BannerSlider({required this.banners, required this.wide});
+  const _BannerSlider({
+    required this.banners,
+    required this.wide,
+    required this.compact,
+  });
 
   final List<Map<String, dynamic>> banners;
   final bool wide;
+  final bool compact;
 
   @override
   State<_BannerSlider> createState() => _BannerSliderState();
 }
 
 class _BannerSliderState extends State<_BannerSlider> {
-  late final PageController _controller;
+  late PageController _controller;
   Timer? _timer;
 
   // Para slide infinito usamos um multiplicador virtual
@@ -339,12 +503,41 @@ class _BannerSliderState extends State<_BannerSlider> {
   @override
   void initState() {
     super.initState();
-    _controller = PageController(
-      initialPage: _realCount > 0 ? _initialPage : 0,
-      viewportFraction: 1.0,
-    );
+    _controller = _createController();
     _currentReal = 0;
     _startTimer();
+  }
+
+  PageController _createController({int? initialPage}) => PageController(
+        initialPage: initialPage ?? (_realCount > 0 ? _initialPage : 0),
+        viewportFraction: widget.compact ? 0.88 : 1.0,
+      );
+
+  void _resetController() {
+    final currentPage = _controller.hasClients
+        ? (_controller.page?.round() ?? _currentReal)
+        : _currentReal;
+    final currentReal = _realCount == 0 ? 0 : currentPage % _realCount;
+    _controller.dispose();
+    _controller = _createController(
+      initialPage: _realCount == 0 ? 0 : _initialPage + currentReal,
+    );
+    _currentReal = currentReal;
+  }
+
+  @override
+  void didUpdateWidget(covariant _BannerSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.compact != widget.compact ||
+        oldWidget.banners.length != widget.banners.length) {
+      _resetController();
+    }
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    _resetController();
   }
 
   void _startTimer() {
@@ -400,17 +593,20 @@ class _BannerSliderState extends State<_BannerSlider> {
         children: [
           // ── PageView Full-width sem margens ou bordas ──
           AspectRatio(
-            aspectRatio: 10 / 3,
+            aspectRatio: widget.compact ? 2.15 : 10 / 3,
             child: PageView.builder(
               controller: _controller,
               itemCount: _realCount * _virtualMultiplier,
               onPageChanged: _onPageChanged,
               physics: const ClampingScrollPhysics(),
-              padEnds: false, // Garante que a página atual ocupe de ponta a ponta sem cortes
+              padEnds: true,
               itemBuilder: (context, virtualIndex) {
                 if (_realCount == 0) return const SizedBox.shrink();
                 final realIndex = virtualIndex % _realCount;
-                return _BannerItem(banner: widget.banners[realIndex]);
+                return _BannerItem(
+                  banner: widget.banners[realIndex],
+                  compact: widget.compact,
+                );
               },
             ),
           ),
@@ -479,33 +675,55 @@ class _BannerSliderState extends State<_BannerSlider> {
 }
 
 // ---------------------------------------------------------------------------
-// Item individual do banner (100% de largura, sem margem, sem raio de borda)
+// Item individual do banner
 // ---------------------------------------------------------------------------
 class _BannerItem extends StatelessWidget {
-  const _BannerItem({required this.banner});
+  const _BannerItem({required this.banner, required this.compact});
 
   final Map<String, dynamic> banner;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final category = banner['category']?.toString();
     final hasCategory = category != null && category.trim().isNotEmpty;
+    final image = ProductImage(
+      dataUrl: banner['dataUrl']?.toString(),
+      icon: Icons.campaign_outlined,
+      fit: BoxFit.cover,
+    );
+
+    void openBanner() {
+      if (hasCategory) {
+        context.go('/buyer/products?category=${Uri.encodeComponent(category.trim())}');
+      } else {
+        context.go('/buyer/products');
+      }
+    }
 
     return SizedBox.expand(
-      child: InkWell(
-        onTap: () {
-          if (hasCategory) {
-            context.go('/buyer/products?category=${Uri.encodeComponent(category.trim())}');
-          } else {
-            context.go('/buyer/products');
-          }
-        },
-        child: ProductImage(
-          dataUrl: banner['dataUrl']?.toString(),
-          icon: Icons.campaign_outlined,
-          fit: BoxFit.cover,
-        ),
-      ),
+      child: compact
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2.5),
+              child: Material(
+                color: Colors.transparent,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: InkWell(
+                  onTap: openBanner,
+                  customBorder: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: image,
+                  ),
+                ),
+              ),
+            )
+          : InkWell(onTap: openBanner, child: image),
     );
   }
 }
@@ -539,9 +757,10 @@ class _NavButton extends StatelessWidget {
 // Modelo de dados da tela inicial
 // ---------------------------------------------------------------------------
 class _HomeData {
-  const _HomeData(this.products, this.banners);
+  const _HomeData(this.products, this.banners, this.mobileBanners);
   final List<Product> products;
   final List<Map<String, dynamic>> banners;
+  final List<Map<String, dynamic>> mobileBanners;
 }
 
 class _TrustCardData {
@@ -556,14 +775,23 @@ class _TrustCardData {
   final String subtitle;
 }
 
-class _FeaturedProductCard extends StatelessWidget {
+class _FeaturedProductCard extends StatefulWidget {
   const _FeaturedProductCard({required this.product, required this.width});
 
   final Product product;
   final double width;
 
   @override
+  State<_FeaturedProductCard> createState() => _FeaturedProductCardState();
+}
+
+class _FeaturedProductCardState extends State<_FeaturedProductCard> {
+  bool _isHovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final product = widget.product;
+    final width = widget.width;
     final price = NumberFormat.currency(
       locale: 'pt_BR',
       symbol: 'R\$',
@@ -581,6 +809,12 @@ class _FeaturedProductCard extends StatelessWidget {
           side: const BorderSide(color: AppColors.grey200),
         ),
         child: InkWell(
+          onHover: (hovering) {
+            if (_isHovered != hovering) {
+              setState(() => _isHovered = hovering);
+            }
+          },
+          hoverColor: Colors.transparent,
           onTap: () => context.go('/buyer/product/${product.id}'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -588,14 +822,27 @@ class _FeaturedProductCard extends StatelessWidget {
               SizedBox(
                 height: 144,
                 width: double.infinity,
-                child: ProductImage(
-                  dataUrl: product.imageDataUrl,
-                  fit: BoxFit.contain,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+                      child: ProductImage(
+                        dataUrl: product.imageDataUrl,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: FavoriteButton(productId: product.id, size: 20, onImage: true),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -605,11 +852,11 @@ class _FeaturedProductCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
                           fontSize: 12,
-                          color: AppColors.grey800,
+                          color: _isHovered ? AppColors.primary : AppColors.grey800,
                           height: 1.35,
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(height: 8),
                       if (hasDiscount)
                         Text(
                           NumberFormat.currency(
@@ -672,13 +919,21 @@ class _FeaturedProductCard extends StatelessWidget {
   }
 }
 
-class _InlineProductTile extends StatelessWidget {
+class _InlineProductTile extends StatefulWidget {
   const _InlineProductTile({required this.product});
 
   final Product product;
 
   @override
+  State<_InlineProductTile> createState() => _InlineProductTileState();
+}
+
+class _InlineProductTileState extends State<_InlineProductTile> {
+  bool _isHovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final product = widget.product;
     final price = NumberFormat.currency(
       locale: 'pt_BR',
       symbol: 'R\$',
@@ -689,16 +944,26 @@ class _InlineProductTile extends StatelessWidget {
     return SizedBox(
       width: 176,
       child: InkWell(
+        onHover: (hovering) {
+          if (_isHovered != hovering) {
+            setState(() => _isHovered = hovering);
+          }
+        },
+        hoverColor: Colors.transparent,
         onTap: () => context.go('/buyer/product/${product.id}'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SizedBox(height: 8),
             SizedBox(
               height: 164,
               width: double.infinity,
-              child: ProductImage(
-                dataUrl: product.imageDataUrl,
-                fit: BoxFit.contain,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+                child: ProductImage(
+                  dataUrl: product.imageDataUrl,
+                  fit: BoxFit.contain,
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -708,7 +973,7 @@ class _InlineProductTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.inter(
                 fontSize: 12,
-                color: AppColors.grey800,
+                color: _isHovered ? AppColors.primary : AppColors.grey800,
                 height: 1.35,
               ),
             ),
@@ -736,6 +1001,7 @@ class _InlineProductTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.inter(fontSize: 11, color: AppColors.grey500),
             ),
+            const SizedBox(height: 8),
           ],
         ),
       ),

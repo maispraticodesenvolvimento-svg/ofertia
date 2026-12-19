@@ -1,12 +1,34 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_theme.dart';
-import 'notifications_panel.dart';
+import 'notification_bell.dart';
 
-class BuyerTopBar extends StatelessWidget {
+class BuyerTopBar extends StatefulWidget {
   const BuyerTopBar({super.key});
+
+  @override
+  State<BuyerTopBar> createState() => _BuyerTopBarState();
+}
+
+class _BuyerTopBarState extends State<BuyerTopBar> {
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _search(String value) {
+    final query = value.trim();
+    context.go(query.isEmpty
+        ? '/buyer/products'
+        : '/buyer/products?q=${Uri.encodeQueryComponent(query)}');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -16,6 +38,7 @@ class BuyerTopBar extends StatelessWidget {
         final session = SessionService.instance;
         final greeting = session.displayName;
         final isAuth = session.isAuthenticated;
+        final photo = session.currentUser?['profilePhoto']?.toString();
 
         return Container(
           height: 64,
@@ -44,7 +67,10 @@ class BuyerTopBar extends StatelessWidget {
                           borderRadius: BorderRadius.horizontal(left: Radius.circular(6)),
                         ),
                         child: TextField(
+                          controller: _searchController,
                           textAlignVertical: TextAlignVertical.center,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: _search,
                           decoration: InputDecoration(
                             hintText: 'O que você está procurando?',
                             hintStyle: GoogleFonts.inter(color: AppColors.grey400, fontSize: 13),
@@ -58,20 +84,24 @@ class BuyerTopBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Container(
-                      height: 38,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryLight,
-                        borderRadius: BorderRadius.horizontal(right: Radius.circular(6)),
-                      ),
-                      child: const Center(
-                        child: Row(
-                          children: [
-                            Icon(Icons.search, color: Colors.white, size: 16),
-                            SizedBox(width: 6),
-                            Text('Buscar', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
+                    Material(
+                      color: AppColors.primaryLight,
+                      borderRadius: const BorderRadius.horizontal(right: Radius.circular(6)),
+                      child: InkWell(
+                        onTap: () => _search(_searchController.text),
+                        borderRadius: const BorderRadius.horizontal(right: Radius.circular(6)),
+                        child: Container(
+                          height: 38,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: const Center(
+                            child: Row(
+                              children: [
+                                Icon(Icons.search, color: Colors.white, size: 16),
+                                SizedBox(width: 6),
+                                Text('Buscar', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -107,10 +137,7 @@ class BuyerTopBar extends StatelessWidget {
                 const SizedBox(width: 14),
               ],
               // Notifications
-              IconButton(
-                icon: const Icon(Icons.notifications_outlined, color: Colors.white, size: 22),
-                onPressed: () => NotificationsPanel.show(context),
-              ),
+              const NotificationBell(color: Colors.white),
               // Account / Visitante
               InkWell(
                 onTap: () {
@@ -126,7 +153,12 @@ class BuyerTopBar extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   child: Row(
                     children: [
-                      Icon(isAuth ? Icons.person_outline : Icons.account_circle_outlined, color: Colors.white, size: 20),
+                      CircleAvatar(
+                        radius: 15,
+                        backgroundColor: Colors.white24,
+                        backgroundImage: photo != null && photo.contains(',') ? MemoryImage(base64Decode(photo.substring(photo.indexOf(',') + 1))) : null,
+                        child: photo == null || !photo.contains(',') ? const Icon(Icons.person_outline, color: Colors.white, size: 19) : null,
+                      ),
                       const SizedBox(width: 6),
                       Column(
                         mainAxisAlignment: MainAxisAlignment.center,

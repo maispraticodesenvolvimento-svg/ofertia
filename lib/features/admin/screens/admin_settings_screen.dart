@@ -4,15 +4,11 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 
-// Formas de pagamento pré-definidas que o admin pode ativar/desativar
+// Formas que o pagamento pela Stripe aceita; os IDs são os mesmos do backend.
 const _kDefaultMethods = [
-  {'id': 'pix', 'name': 'Pix', 'icon': 'pix', 'subtitle': 'Transferência instantânea'},
-  {'id': 'credit_card', 'name': 'Cartão de Crédito', 'icon': 'credit_card', 'subtitle': 'Pague em até 12x'},
-  {'id': 'debit_card', 'name': 'Cartão de Débito', 'icon': 'debit_card', 'subtitle': 'Débito em conta corrente'},
-  {'id': 'boleto', 'name': 'Boleto Bancário', 'icon': 'boleto', 'subtitle': 'Vence em até 3 dias'},
-  {'id': 'bank_transfer', 'name': 'Transferência Bancária', 'icon': 'bank', 'subtitle': 'TED / DOC'},
-  {'id': 'mercado_pago', 'name': 'Mercado Pago', 'icon': 'wallet', 'subtitle': 'Parcelado com proteção'},
-  {'id': 'cash', 'name': 'Dinheiro (Presencial)', 'icon': 'cash', 'subtitle': 'Apenas para retirada'},
+  {'id': 'pix', 'name': 'Pix', 'icon': 'pix', 'subtitle': 'Aprovação em instantes'},
+  {'id': 'credit_card', 'name': 'Cartão de Crédito', 'icon': 'credit_card', 'subtitle': 'Pagamento seguro'},
+  {'id': 'boleto', 'name': 'Boleto', 'icon': 'boleto', 'subtitle': 'Confirmação em até 3 dias úteis'},
 ];
 
 class AdminSettingsScreen extends StatefulWidget {
@@ -60,7 +56,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
       _controllers[key] = TextEditingController(text: '${payments[key] ?? ''}');
     }
     for (final key in ['newOrders', 'newNegotiations', 'dailySummary']) {
-      _notifications[key] = notifications[key] == true;
+      _notifications[key] = notifications[key] != false;
     }
 
     // Load saved payment methods
@@ -71,10 +67,10 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
           _activeMethods.add(m['id'].toString());
         }
       }
-    } else {
-      // Default: PIX and credit card enabled
-      _activeMethods.addAll(['pix', 'credit_card']);
     }
+    _activeMethods.retainAll(_kDefaultMethods.map((m) => m['id']));
+    // O mesmo padrão usado pelo servidor quando nada foi escolhido.
+    if (_activeMethods.isEmpty) _activeMethods.addAll(['pix', 'credit_card']);
 
     _loaded = true;
   }
@@ -172,7 +168,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
               _section(
                 icon: Icons.payments_outlined,
                 title: 'Formas de Pagamento Aceitas',
-                subtitle: 'Selecione as formas de pagamento que sua loja aceita. Elas serão exibidas na página do produto.',
+                subtitle: 'Aparecem na página do produto e na compra. Pix e boleto também precisam estar ativos na sua conta Stripe.',
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -186,7 +182,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         return GestureDetector(
                           onTap: () => setState(() {
                             if (isActive) {
-                              _activeMethods.remove(id);
+                              if (_activeMethods.length > 1) _activeMethods.remove(id);
                             } else {
                               _activeMethods.add(id);
                             }
@@ -281,18 +277,14 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   IconData _methodIcon(String id) => switch (id) {
         'pix' => Icons.qr_code_2_rounded,
         'credit_card' => Icons.credit_card_rounded,
-        'debit_card' => Icons.credit_card_outlined,
         'boleto' => Icons.receipt_long_rounded,
-        'bank_transfer' => Icons.account_balance_rounded,
-        'mercado_pago' => Icons.wallet_rounded,
-        'cash' => Icons.payments_rounded,
         _ => Icons.payment_rounded,
       };
 
   String _notificationLabel(String key) => switch (key) {
         'newOrders' => 'Notificar novos pedidos',
         'newNegotiations' => 'Notificar novas negociações',
-        _ => 'Enviar resumo diário por e-mail',
+        _ => 'Receber resumo diário nas notificações',
       };
 
   Widget _field(String label, String key, {bool numeric = false}) => Padding(
