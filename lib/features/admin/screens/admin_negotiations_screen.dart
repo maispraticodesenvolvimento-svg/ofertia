@@ -42,6 +42,14 @@ class _AdminNegotiationsScreenState extends State<AdminNegotiationsScreen> {
         },
       );
 
+  String _status(dynamic status) => switch (status?.toString()) {
+        null || 'open' => 'Aberta',
+        'accepted' => 'Aceita, aguardando pagamento',
+        'completed' => 'Concluída',
+        'cancelled' => 'Cancelada',
+        final other => other,
+      };
+
   Widget _card(Map<String, dynamic> item) {
     final amount = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format((item['offerPrice'] as num?)?.toDouble() ?? 0);
     return Container(
@@ -55,7 +63,7 @@ class _AdminNegotiationsScreenState extends State<AdminNegotiationsScreen> {
           Text(item['productName']?.toString() ?? 'Produto', style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
           Text(item['customerEmail']?.toString() ?? item['customerUid']?.toString() ?? '', style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey500)),
         ])),
-        Text(item['status']?.toString() ?? 'open', style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey500)),
+        Text(_status(item['status']), style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey500)),
         const SizedBox(width: 14),
         Text(amount, style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: AppColors.primary)),
       ]),

@@ -27,7 +27,7 @@ class _AdminVendorsScreenState extends State<AdminVendorsScreen> {
           final vendors = snapshot.data ?? const <Map<String, dynamic>>[];
           return ListView(padding: const EdgeInsets.all(24), children: [
             Text('Vendedores', style: GoogleFonts.inter(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.grey900)),
-            Text('Contas com papel de vendedor no Realtime Database.', style: GoogleFonts.inter(fontSize: 13, color: AppColors.grey500)),
+            Text('Contas que já publicaram uma oferta de venda.', style: GoogleFonts.inter(fontSize: 13, color: AppColors.grey500)),
             const SizedBox(height: 20),
             if (snapshot.connectionState == ConnectionState.waiting)
               const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))

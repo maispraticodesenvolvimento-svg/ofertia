@@ -8,6 +8,7 @@ import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import '../../../core/models/product.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/product_image.dart';
 
 class BuyerHomeScreen extends StatefulWidget {
@@ -821,12 +822,22 @@ class _FeaturedProductCardState extends State<_FeaturedProductCard> {
               SizedBox(
                 height: 144,
                 width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
-                  child: ProductImage(
-                    dataUrl: product.imageDataUrl,
-                    fit: BoxFit.contain,
-                  ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+                      child: ProductImage(
+                        dataUrl: product.imageDataUrl,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: FavoriteButton(productId: product.id, size: 20, onImage: true),
+                    ),
+                  ],
                 ),
               ),
               Expanded(

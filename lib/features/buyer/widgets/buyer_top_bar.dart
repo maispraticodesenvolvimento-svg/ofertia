@@ -1,9 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_theme.dart';
-import 'notifications_panel.dart';
+import 'notification_bell.dart';
 
 class BuyerTopBar extends StatefulWidget {
   const BuyerTopBar({super.key});
@@ -36,6 +38,7 @@ class _BuyerTopBarState extends State<BuyerTopBar> {
         final session = SessionService.instance;
         final greeting = session.displayName;
         final isAuth = session.isAuthenticated;
+        final photo = session.currentUser?['profilePhoto']?.toString();
 
         return Container(
           height: 64,
@@ -134,10 +137,7 @@ class _BuyerTopBarState extends State<BuyerTopBar> {
                 const SizedBox(width: 14),
               ],
               // Notifications
-              IconButton(
-                icon: const Icon(Icons.notifications_outlined, color: Colors.white, size: 22),
-                onPressed: () => NotificationsPanel.show(context),
-              ),
+              const NotificationBell(color: Colors.white),
               // Account / Visitante
               InkWell(
                 onTap: () {
@@ -153,7 +153,12 @@ class _BuyerTopBarState extends State<BuyerTopBar> {
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   child: Row(
                     children: [
-                      Icon(isAuth ? Icons.person_outline : Icons.account_circle_outlined, color: Colors.white, size: 20),
+                      CircleAvatar(
+                        radius: 15,
+                        backgroundColor: Colors.white24,
+                        backgroundImage: photo != null && photo.contains(',') ? MemoryImage(base64Decode(photo.substring(photo.indexOf(',') + 1))) : null,
+                        child: photo == null || !photo.contains(',') ? const Icon(Icons.person_outline, color: Colors.white, size: 19) : null,
+                      ),
                       const SizedBox(width: 6),
                       Column(
                         mainAxisAlignment: MainAxisAlignment.center,

@@ -10,6 +10,7 @@ import '../../../core/services/shipping_session.dart';
 import '../../../core/services/via_cep_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/product_image.dart';
+import 'order_screen.dart';
 
 class BuyerCheckoutConfirmationScreen extends StatefulWidget {
   const BuyerCheckoutConfirmationScreen({
@@ -55,7 +56,9 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
   String? _selectedShippingServiceId;
   String? _quotedPostalCode;
   String? _shippingError;
-  String _selectedPaymentMethod = 'Pix';
+  List<Map<String, dynamic>> _paymentMethods = [];
+  String? _selectedPaymentMethod;
+  String? _paymentMethodsError;
 
   double get _itemPrice => NumberFormat().tryParse(widget.offer['price']?.toString() ?? '0')?.toDouble() ?? (widget.offer['price'] is num ? (widget.offer['price'] as num).toDouble() : 0.0);
   Map<String, dynamic>? get _selectedShippingOption {
@@ -77,6 +80,21 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
   void initState() {
     super.initState();
     _loadProfile();
+    _loadPaymentMethods();
+  }
+
+  Future<void> _loadPaymentMethods() async {
+    if (_paymentMethodsError != null) setState(() => _paymentMethodsError = null);
+    try {
+      final methods = await _api.getPaymentMethods();
+      if (!mounted) return;
+      setState(() {
+        _paymentMethods = methods;
+        _selectedPaymentMethod = methods.firstOrNull?['id']?.toString();
+      });
+    } catch (_) {
+      if (mounted) setState(() => _paymentMethodsError = 'Não foi possível carregar as formas de pagamento.');
+    }
   }
 
   @override
@@ -260,6 +278,13 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
       return;
     }
 
+    if (_selectedPaymentMethod == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Escolha uma forma de pagamento.'), backgroundColor: AppColors.error),
+      );
+      return;
+    }
+
     final postalCode = ViaCepService.cleanCep(_cepCtrl.text);
     if (_quotedPostalCode != postalCode || _selectedShippingOption == null) {
       await _calculateShippingQuote();
@@ -303,27 +328,23 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
         offerId: widget.offer['id']?.toString(),
         shippingServiceId: _selectedShippingServiceId,
         acceptedShippingPrice: _shippingPrice,
+        paymentMethod: _selectedPaymentMethod,
       );
 
       if (mounted) {
-        // 3. Vai para o Checkout Placeholder com os dados da transação
-        context.go(
-          '/buyer/checkout/placeholder',
-          extra: {
-            'product': widget.product,
-            'offer': widget.offer,
-            'total': order['total'] is num ? order['total'] : _totalPrice,
-            'paymentMethod': _selectedPaymentMethod,
-            'orderId': order['id'] ?? 'PED-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-            'address': {
-              'street': _streetCtrl.text.trim(),
-              'number': _numberCtrl.text.trim(),
-              'city': _cityCtrl.text.trim(),
-              'state': _stateCtrl.text.trim().toUpperCase(),
-              'cep': _cepCtrl.text.trim(),
-            },
-          },
-        );
+        // 3. O pedido já existe: se a página de pagamento falhar, ele pode ser pago depois.
+        final orderId = order['id'].toString();
+        final router = GoRouter.of(context);
+        String? paymentUrl;
+        try {
+          paymentUrl = (await _api.startPayment(orderId))['url'] as String?;
+        } catch (_) {}
+        router.go('/buyer/order/$orderId');
+        if (paymentUrl != null) {
+          try {
+            await openPaymentPage(paymentUrl);
+          } catch (_) {}
+        }
       }
     } on ApiException catch (e) {
       if (mounted && e.data?['code'] == 'SHIPPING_SERVICE_UNAVAILABLE') {
@@ -380,11 +401,6 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width > 900;
-    final paymentMethods = (widget.offer['paymentMethods'] as List? ?? ['Pix', 'Cartão de Crédito']).map((e) => e.toString()).toList();
-    if (!paymentMethods.contains(_selectedPaymentMethod) && paymentMethods.isNotEmpty) {
-      _selectedPaymentMethod = paymentMethods.first;
-    }
-
     return Scaffold(
       backgroundColor: AppColors.background,
       body: _loading
@@ -455,7 +471,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                           children: [
                             const Spacer(flex: 6),
                             const SizedBox(width: 24),
-                            Expanded(flex: 4, child: _buildOrderSummarySection(paymentMethods)),
+                            Expanded(flex: 4, child: _buildOrderSummarySection()),
                           ],
                         ),
                       ],
@@ -467,7 +483,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                         const SizedBox(height: 20),
                         _buildAddressSection(),
                         const SizedBox(height: 24),
-                        _buildOrderSummarySection(paymentMethods),
+                        _buildOrderSummarySection(),
                       ],
                     ),
                   const SizedBox(height: 40),
@@ -739,7 +755,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
     );
   }
 
-  Widget _buildOrderSummarySection(List<String> paymentMethods) {
+  Widget _buildOrderSummarySection() {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -760,18 +776,26 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
           // Seleção da forma de pagamento
           Text('Forma de Pagamento:', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.grey700)),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: paymentMethods.map((m) {
-              final sel = _selectedPaymentMethod == m;
-              return ChoiceChip(
-                label: Text(m),
-                selected: sel,
-                onSelected: (val) => setState(() => _selectedPaymentMethod = m),
-              );
-            }).toList(),
-          ),
+          if (_paymentMethodsError != null)
+            Row(children: [
+              Expanded(child: Text(_paymentMethodsError!, style: GoogleFonts.inter(fontSize: 12, color: AppColors.error))),
+              TextButton(onPressed: _loadPaymentMethods, child: const Text('Tentar novamente')),
+            ])
+          else if (_paymentMethods.isEmpty)
+            const LinearProgressIndicator()
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _paymentMethods.map((method) {
+                final id = method['id']?.toString();
+                return ChoiceChip(
+                  label: Text(method['name']?.toString() ?? ''),
+                  selected: _selectedPaymentMethod == id,
+                  onSelected: (_) => setState(() => _selectedPaymentMethod = id),
+                );
+              }).toList(),
+            ),
           const SizedBox(height: 16),
           const Divider(),
           const SizedBox(height: 10),
@@ -930,7 +954,7 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                 children: [
                   const Icon(Icons.lock_outline, size: 18),
                   const SizedBox(width: 8),
-                  Text('Finalizar Compra', style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700)),
+                  Text('Ir para o pagamento', style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700)),
                 ],
               ),
       ),

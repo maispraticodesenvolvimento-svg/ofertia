@@ -15,7 +15,8 @@ import '../../features/buyer/screens/buyer_orders_screen.dart';
 import '../../features/buyer/screens/buyer_account_screen.dart';
 import '../../features/buyer/screens/buyer_user_hub_screen.dart';
 import '../../features/buyer/screens/buyer_checkout_confirmation_screen.dart';
-import '../../features/buyer/screens/buyer_checkout_screen.dart';
+import '../../features/buyer/screens/order_screen.dart';
+import '../../features/buyer/widgets/account_desktop_shell.dart';
 
 import '../../features/admin/screens/admin_dashboard_screen.dart';
 import '../../features/admin/screens/admin_products_screen.dart';
@@ -28,6 +29,8 @@ import '../../features/admin/screens/admin_categories_screen.dart';
 import '../../features/admin/screens/admin_banners_screen.dart';
 import '../../features/admin/screens/admin_reports_screen.dart';
 import '../../features/admin/screens/admin_settings_screen.dart';
+import '../../features/admin/screens/admin_search_screen.dart';
+import '../../features/admin/screens/admin_withdrawals_screen.dart';
 
 final GoRouter appRouter = GoRouter(
   // Usuário começa diretamente navegando pela loja sem obrigatoriedade de login
@@ -65,8 +68,11 @@ final GoRouter appRouter = GoRouter(
         ),
         GoRoute(
           path: '/buyer/offers',
-          pageBuilder: (context, state) => const NoTransitionPage(
-            child: BuyerOffersScreen(),
+          pageBuilder: (context, state) => NoTransitionPage(
+            child: BuyerOffersScreen(
+              initialType: state.uri.queryParameters['type'] ?? 'sell',
+              productId: state.uri.queryParameters['productId'],
+            ),
           ),
         ),
         GoRoute(
@@ -99,6 +105,7 @@ final GoRouter appRouter = GoRouter(
               title: 'Minha Conta',
               message: 'Conecte-se para visualizar seus dados, endereços e preferências.',
               icon: Icons.person_outline_rounded,
+              placeholder: AccountPlaceholder(),
               child: BuyerAccountScreen(),
             ),
           ),
@@ -106,12 +113,13 @@ final GoRouter appRouter = GoRouter(
         GoRoute(
           path: '/buyer/hub',
           pageBuilder: (context, state) {
-            final tabParam = int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
+            final tabParam = int.tryParse(state.uri.queryParameters['tab'] ?? '');
             return NoTransitionPage(
               child: AuthGuard(
                 title: 'Painel do Usuário',
                 message: 'Conecte-se para gerenciar suas compras, vendas, ofertas e faturamento.',
                 icon: Icons.dashboard_outlined,
+                placeholder: AccountPlaceholder(selectedTab: tabParam?.clamp(0, 4)),
                 child: BuyerUserHubScreen(initialTab: tabParam),
               ),
             );
@@ -119,19 +127,28 @@ final GoRouter appRouter = GoRouter(
         ),
         GoRoute(
           path: '/buyer/checkout/confirm',
+          // Ao recarregar a página os dados da oferta se perdem: volta ao catálogo.
+          redirect: (context, state) => state.extra is Map<String, dynamic> ? null : '/buyer/products',
           builder: (context, state) {
-            final extra = state.extra as Map<String, dynamic>? ?? {};
+            final extra = state.extra as Map<String, dynamic>;
             final product = extra['product'] as Product;
             final offer = extra['offer'] as Map<String, dynamic>;
             return BuyerCheckoutConfirmationScreen(product: product, offer: offer);
           },
         ),
         GoRoute(
-          path: '/buyer/checkout/placeholder',
-          builder: (context, state) {
-            final extra = state.extra as Map<String, dynamic>?;
-            return BuyerCheckoutScreen(data: extra);
-          },
+          path: '/buyer/order/:id',
+          pageBuilder: (context, state) => NoTransitionPage(
+            child: AuthGuard(
+              title: 'Seu pedido',
+              message: 'Faça login para ver este pedido.',
+              icon: Icons.receipt_long_outlined,
+              child: OrderScreen(
+                orderId: state.pathParameters['id']!,
+                returnedFromPayment: state.uri.queryParameters['retorno'] == 'sucesso',
+              ),
+            ),
+          ),
         ),
 
         // =====================================================================
@@ -186,6 +203,33 @@ final GoRouter appRouter = GoRouter(
             child: AuthGuard(
               adminOnly: true,
               child: AdminOrdersScreen(),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/admin/orders/:id',
+          pageBuilder: (context, state) => NoTransitionPage(
+            child: AuthGuard(
+              adminOnly: true,
+              child: OrderScreen(orderId: state.pathParameters['id']!, asAdmin: true),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/admin/withdrawals',
+          pageBuilder: (context, state) => const NoTransitionPage(
+            child: AuthGuard(
+              adminOnly: true,
+              child: AdminWithdrawalsScreen(),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/admin/search',
+          pageBuilder: (context, state) => NoTransitionPage(
+            child: AuthGuard(
+              adminOnly: true,
+              child: AdminSearchScreen(query: state.uri.queryParameters['q'] ?? ''),
             ),
           ),
         ),

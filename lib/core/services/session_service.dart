@@ -80,6 +80,12 @@ class SessionService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Encerra a sessão no servidor e só então limpa os dados locais.
+  Future<void> signOut() async {
+    await ApiClient().logout();
+    clear();
+  }
+
   void clear() {
     _sessionRevision++;
     _currentUser = null;

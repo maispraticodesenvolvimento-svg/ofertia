@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/services/api_client.dart';
+import '../../../core/services/notification_center.dart';
 import '../../../core/theme/app_theme.dart';
 
 class NotificationsPanel extends StatefulWidget {
@@ -34,10 +36,35 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
   @override
   void initState() {
     super.initState();
-    _notifications = ApiClient().getNotifications();
+    _notifications = _load();
   }
 
-  void _reload() => setState(() => _notifications = ApiClient().getNotifications());
+  Future<List<Map<String, dynamic>>> _load() async {
+    final items = await ApiClient().getNotifications();
+    NotificationCenter.instance.update(items);
+    return items;
+  }
+
+  void _reload() => setState(() => _notifications = _load()..ignore());
+
+  Future<void> _open(Map<String, dynamic> item) async {
+    final id = item['id'].toString();
+    final link = item['link']?.toString() ?? '';
+    final unread = item['read'] != true;
+    if (!link.startsWith('/')) {
+      if (unread) await _markRead(id);
+      return;
+    }
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.go(link);
+    if (unread) {
+      try {
+        await ApiClient().markNotificationRead(id);
+      } catch (_) {}
+      await NotificationCenter.instance.refresh();
+    }
+  }
 
   Future<void> _markRead(String id) async {
     try {
@@ -103,7 +130,8 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
                             leading: Icon(read ? Icons.notifications_none : Icons.notifications_active_outlined, color: AppColors.primary),
                             title: Text(item['title']?.toString() ?? '', style: GoogleFonts.inter(fontWeight: read ? FontWeight.w500 : FontWeight.w700, fontSize: 13)),
                             subtitle: Text(item['body']?.toString() ?? '', style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey600)),
-                            onTap: read ? null : () => _markRead(id),
+                            trailing: item['link'] == null ? null : const Icon(Icons.chevron_right, size: 18, color: AppColors.grey500),
+                            onTap: () => _open(item),
                           ),
                         );
                       },

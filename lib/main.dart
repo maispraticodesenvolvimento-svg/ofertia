@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'core/services/notification_center.dart';
 import 'core/services/session_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
@@ -11,6 +12,7 @@ Future<void> main() async {
 
   // Inicializa a checagem de sessão em background
   SessionService.instance.refresh();
+  NotificationCenter.instance.start();
 
   // Captura erros do Flutter e evita tela branca
   FlutterError.onError = (FlutterErrorDetails details) {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -9,6 +11,7 @@ import '../../admin/widgets/admin_top_bar.dart';
 import '../../buyer/widgets/buyer_nav_bar.dart';
 import '../../buyer/widgets/buyer_top_bar.dart';
 import '../../buyer/widgets/buyer_mobile_bottom_bar.dart';
+import '../../buyer/widgets/notification_bell.dart';
 import '../../buyer/widgets/notifications_panel.dart';
 
 class RootScreen extends StatelessWidget {
@@ -104,22 +107,19 @@ class _MobileAdminAppBar extends StatelessWidget implements PreferredSizeWidget 
         ],
       ),
       actions: [
-        Stack(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.notifications_outlined, color: Colors.white),
-                onPressed: () => NotificationsPanel.show(context),
-            ),
-          ],
-        ),
+        const NotificationBell(color: Colors.white, size: 24),
         const SizedBox(width: 8),
         Padding(
           padding: const EdgeInsets.only(right: 12),
           child: CircleAvatar(
             radius: 16,
             backgroundColor: AppColors.primaryLight,
-            child: Text('AM',
-              style: GoogleFonts.inter(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+            child: ListenableBuilder(
+              listenable: SessionService.instance,
+              builder: (context, _) => Text(
+                SessionService.instance.displayName.substring(0, 1).toUpperCase(),
+                style: GoogleFonts.inter(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
             ),
           ),
         ),
@@ -276,7 +276,7 @@ class _MobileBuyerAppBarState extends State<_MobileBuyerAppBar> {
                     padding: const EdgeInsets.only(left: 8),
                     constraints: const BoxConstraints(minWidth: 32, minHeight: 40),
                     onPressed: () => NotificationsPanel.show(context),
-                    icon: const Icon(Icons.notifications_none, color: Colors.white, size: 24),
+                    icon: const NotificationBadgeIcon(color: Colors.white, size: 24),
                   ),
                 ],
               ),
@@ -326,14 +326,23 @@ class _MobileBuyerAppBarState extends State<_MobileBuyerAppBar> {
                               fontWeight: FontWeight.w900,
                             ),
                           ),
-                          Text(
-                            isAuth ? 'Olá, $greeting' : 'Olá, Visitante (Entrar)',
-                            style: GoogleFonts.inter(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
+                          Row(children: [
+                            CircleAvatar(
+                              radius: 12,
+                              backgroundColor: Colors.white24,
+                              backgroundImage: session.currentUser?['profilePhoto'] is String && (session.currentUser!['profilePhoto'] as String).contains(',')
+                                  ? MemoryImage(base64Decode((session.currentUser!['profilePhoto'] as String).split(',').last))
+                                  : null,
+                              child: session.currentUser?['profilePhoto'] is String && (session.currentUser!['profilePhoto'] as String).contains(',')
+                                  ? null
+                                  : const Icon(Icons.person_outline, color: Colors.white, size: 16),
                             ),
-                          ),
+                            const SizedBox(width: 6),
+                            Text(
+                              isAuth ? 'Olá, $greeting' : 'Olá, Visitante (Entrar)',
+                              style: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.9), fontSize: 14, fontWeight: FontWeight.w500),
+                            ),
+                          ]),
                           Text(
                             'Boas compras, um dia incrível para você!',
                             style: GoogleFonts.inter(
@@ -346,7 +355,7 @@ class _MobileBuyerAppBarState extends State<_MobileBuyerAppBar> {
                     ),
                     GestureDetector(
                       onTap: () => NotificationsPanel.show(context),
-                      child: const Icon(Icons.notifications_outlined, color: Colors.white, size: 26),
+                      child: const NotificationBadgeIcon(color: Colors.white, size: 26),
                     ),
                   ],
                 ),
