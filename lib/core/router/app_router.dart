@@ -33,6 +33,10 @@ import '../../features/admin/screens/admin_settings_screen.dart';
 import '../../features/admin/screens/admin_search_screen.dart';
 import '../../features/admin/screens/admin_withdrawals_screen.dart';
 
+/// A página de ofertas só existe para um produto; sem ele, volta ao catálogo.
+String? offersRedirect(Uri uri) =>
+    (uri.queryParameters['productId']?.trim().isEmpty ?? true) ? '/buyer/products' : null;
+
 final GoRouter appRouter = GoRouter(
   // Usuário começa diretamente navegando pela loja sem obrigatoriedade de login
   initialLocation: '/buyer/home',
@@ -69,10 +73,12 @@ final GoRouter appRouter = GoRouter(
         ),
         GoRoute(
           path: '/buyer/offers',
+          redirect: (context, state) => offersRedirect(state.uri),
           pageBuilder: (context, state) => NoTransitionPage(
             child: BuyerOffersScreen(
+              key: ValueKey(state.uri.queryParameters['productId']),
               initialType: state.uri.queryParameters['type'] ?? 'sell',
-              productId: state.uri.queryParameters['productId'],
+              productId: state.uri.queryParameters['productId']!,
             ),
           ),
         ),
@@ -163,6 +169,7 @@ final GoRouter appRouter = GoRouter(
               child: OrderScreen(
                 orderId: state.pathParameters['id']!,
                 returnedFromPayment: state.uri.queryParameters['retorno'] == 'sucesso',
+                openChat: state.uri.queryParameters['chat'] == '1',
               ),
             ),
           ),

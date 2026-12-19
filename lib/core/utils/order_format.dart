@@ -18,7 +18,15 @@ String orderTitle(Map<String, dynamic> order) {
   return names.isEmpty ? 'Pedido #${order['id']}' : names.join(', ');
 }
 
-String orderStatusLabel(Map<String, dynamic> order) {
+bool hasOpenDispute(Map<String, dynamic> order) {
+  final dispute = order['dispute'];
+  return dispute is Map && dispute['status'] == 'open' && order['status'] != 'cancelled';
+}
+
+String orderStatusLabel(Map<String, dynamic> order) =>
+    '${_statusLabel(order)}${hasOpenDispute(order) ? ' • Reclamação aberta' : ''}';
+
+String _statusLabel(Map<String, dynamic> order) {
   final payment = order['payment'];
   final paymentStatus = payment is Map ? payment['status']?.toString() : null;
   return switch (order['status']?.toString()) {
@@ -37,6 +45,7 @@ String orderStatusLabel(Map<String, dynamic> order) {
 }
 
 Color orderStatusColor(Map<String, dynamic> order) => switch (order['status']?.toString()) {
+      _ when hasOpenDispute(order) => AppColors.error,
       'paid' || 'shipped' || 'delivered' || 'completed' => AppColors.success,
       'cancelled' || 'canceled' => AppColors.error,
       _ => const Color(0xFFB45309),

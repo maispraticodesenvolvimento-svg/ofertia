@@ -12,8 +12,7 @@ class BuyerMobileBottomBar extends StatelessWidget {
     int idx = 0;
     if (location.contains('/buyer/home')) idx = 0;
     if (location.contains('/buyer/products')) idx = 1;
-    if (location.contains('/buyer/offers')) idx = 2;
-    if (location.contains('/buyer/account')) idx = 3;
+    if (location.contains('/buyer/account')) idx = 2;
 
     return BottomNavigationBar(
       currentIndex: idx,
@@ -25,11 +24,10 @@ class BuyerMobileBottomBar extends StatelessWidget {
       items: const [
         BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Início'),
         BottomNavigationBarItem(icon: Icon(Icons.search), label: 'Buscar'),
-        BottomNavigationBarItem(icon: Icon(Icons.local_offer_outlined), label: 'Ofertas'),
         BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Perfil'),
       ],
       onTap: (i) {
-        final routes = ['/buyer/home', '/buyer/products', '/buyer/offers', '/buyer/account'];
+        final routes = ['/buyer/home', '/buyer/products', '/buyer/account'];
         context.go(routes[i]);
       },
     );

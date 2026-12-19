@@ -10,6 +10,7 @@ import '../../../core/services/api_client.dart';
 import '../../../core/services/favorites_service.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/reputation.dart';
 import '../../../core/utils/order_format.dart';
 import '../../../core/widgets/complete_profile_dialog.dart';
 import '../../../core/widgets/product_image.dart';
@@ -403,6 +404,7 @@ class _BuyerUserHubScreenState extends State<BuyerUserHubScreen> {
           ),
           const SizedBox(height: 20),
           AccountProfileDetails(
+            api: _api,
             avatar: _profileAvatar(
               SessionService.instance.currentUser?['profilePhoto']?.toString(),
               background: AppColors.primary,
@@ -714,6 +716,10 @@ class _BuyerUserHubScreenState extends State<BuyerUserHubScreen> {
             );
           },
         ),
+          if (SessionService.instance.currentUser?['uid'] case final uid?) ...[
+            const SizedBox(height: 16),
+            MyReputation(key: ValueKey(uid), uid: '$uid', api: _api),
+          ],
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: () => signOut(context),
@@ -1163,6 +1169,11 @@ class _BuyerUserHubScreenState extends State<BuyerUserHubScreen> {
                           _currency.format(balance),
                           style: GoogleFonts.inter(fontSize: 26, fontWeight: FontWeight.w800, color: const Color(0xFF00A650)),
                         ),
+                        if (asDouble(fin['blockedBalance']) > 0)
+                          Text(
+                            '${formatMoney(fin['blockedBalance'])} bloqueado por reclamação aberta',
+                            style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.error),
+                          ),
                         if (asDouble(fin['pendingBalance']) > 0)
                           Text(
                             '${formatMoney(fin['pendingBalance'])} a liberar, ${fin['payoutDays']} dias após o pagamento',

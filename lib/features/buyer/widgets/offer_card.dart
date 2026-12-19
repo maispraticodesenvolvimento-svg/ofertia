@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/reputation.dart';
 
 /// Card de uma oferta na página do produto. O card inteiro dispara [onTap].
 class OfferCard extends StatelessWidget {
@@ -14,6 +15,7 @@ class OfferCard extends StatelessWidget {
     required this.onTap,
     this.note,
     this.details,
+    this.reputation,
   });
 
   final String userName;
@@ -23,6 +25,9 @@ class OfferCard extends StatelessWidget {
   final VoidCallback onTap;
   final String? note;
   final Widget? details;
+
+  /// Nota de quem publicou a oferta e, nas vendas, o total vendido.
+  final Map<String, dynamic>? reputation;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +61,7 @@ class OfferCard extends StatelessWidget {
                             style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.grey900)),
                       ),
                     ]),
+                    if (reputation != null) ...[const SizedBox(height: 3), ReputationLabel(reputation: reputation!)],
                     if (note != null)
                       Text(note!, style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
                     if (details != null) ...[const SizedBox(height: 4), details!],

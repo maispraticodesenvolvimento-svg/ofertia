@@ -9,6 +9,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/order_format.dart';
+import '../../../core/widgets/reputation.dart';
+import '../widgets/order_chat.dart';
+import '../widgets/order_rating.dart';
 
 /// Abre a página de pagamento da Stripe na mesma aba.
 Future<void> openPaymentPage(String url) async {
@@ -19,13 +22,23 @@ Future<void> openPaymentPage(String url) async {
 
 /// Pedido visto pelo comprador, pelo vendedor ou pelo admin.
 class OrderScreen extends StatefulWidget {
-  const OrderScreen({super.key, required this.orderId, this.asAdmin = false, this.returnedFromPayment = false, this.api});
+  const OrderScreen({
+    super.key,
+    required this.orderId,
+    this.asAdmin = false,
+    this.returnedFromPayment = false,
+    this.openChat = false,
+    this.api,
+  });
 
   final String orderId;
   final bool asAdmin;
 
   /// O comprador acabou de voltar da Stripe: a confirmação pode levar alguns segundos.
   final bool returnedFromPayment;
+
+  /// Quem vem da notificação de mensagem já cai na conversa.
+  final bool openChat;
   final ApiClient? api;
 
   @override
@@ -38,6 +51,9 @@ class _OrderScreenState extends State<OrderScreen> {
   late String _role = widget.asAdmin ? 'admin' : 'buyer';
   String _paymentMode = 'disabled';
   Object? _error;
+  Map<String, dynamic>? _counterpart;
+  Map<String, dynamic>? _myRating;
+  final _chatKey = GlobalKey();
   bool _busy = false;
   Timer? _timer;
   int _checksLeft = 0;
@@ -54,6 +70,8 @@ class _OrderScreenState extends State<OrderScreen> {
     if (oldWidget.orderId != widget.orderId) {
       _order = null;
       _open();
+    } else if (widget.openChat && !oldWidget.openChat) {
+      _showChat();
     }
   }
 
@@ -68,6 +86,11 @@ class _OrderScreenState extends State<OrderScreen> {
     _load();
   }
 
+  void _showChat() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _chatKey.currentContext;
+        if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 300));
+      });
+
   Future<void> _load() async {
     _timer?.cancel();
     final id = widget.orderId;
@@ -78,6 +101,8 @@ class _OrderScreenState extends State<OrderScreen> {
         _order = data['item'] as Map<String, dynamic>;
         _role = widget.asAdmin ? 'admin' : data['role']?.toString() ?? 'buyer';
         _paymentMode = data['paymentMode']?.toString() ?? 'disabled';
+        _counterpart = data['counterpart'] as Map<String, dynamic>?;
+        _myRating = data['myRating'] as Map<String, dynamic>?;
         _error = null;
       });
       if (_status == 'pending' && _checksLeft > 0) {
@@ -214,9 +239,33 @@ class _OrderScreenState extends State<OrderScreen> {
     );
   }
 
-  Widget _content(Map<String, dynamic> order) {
+  Widget _content(Map<String, dynamic> order) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _details(order),
+          if (order['sellerUid'] != null) ...[
+            const SizedBox(height: 16),
+            KeyedSubtree(
+              key: _chatKey,
+              child: _card([
+                OrderChat(
+                  key: ValueKey(widget.orderId),
+                  orderId: widget.orderId,
+                  api: _api,
+                  asAdmin: widget.asAdmin,
+                  onOrderChanged: _load,
+                  // Só rola depois que as mensagens ocupam o espaço delas.
+                  onLoaded: widget.openChat ? _showChat : null,
+                ),
+              ]),
+            ),
+          ],
+        ],
+      );
+
+  Widget _details(Map<String, dynamic> order) {
     final summary = [_summary(order), const SizedBox(height: 16), _delivery(order)];
-    final action = _actions(order);
+    final action = [..._actions(order), ..._rating()];
     return LayoutBuilder(
       builder: (context, box) => box.maxWidth < 760
           ? Column(
@@ -258,6 +307,24 @@ class _OrderScreenState extends State<OrderScreen> {
         orderStatusLabel(order),
         style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: orderStatusColor(order)),
       ),
+      if (_counterpart case final person?) ...[
+        const SizedBox(height: 8),
+        InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => showReputation(context, api: _api, uid: '${person['uid']}', role: '${person['role']}'),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(children: [
+              Text(person['role'] == 'seller' ? 'Vendedor: ' : 'Comprador: ',
+                  style: GoogleFonts.inter(fontSize: 13, color: AppColors.grey700)),
+              Flexible(
+                child: ReputationLabel(
+                    reputation: person['reputation'] as Map<String, dynamic>? ?? const {}, fontSize: 13),
+              ),
+            ]),
+          ),
+        ),
+      ],
       if (_status == 'cancelled' && reason != null) Text(reason, style: GoogleFonts.inter(color: AppColors.grey700)),
       if (_status != 'cancelled') ...[const SizedBox(height: 14), _progress()],
     ]);
@@ -455,6 +522,23 @@ class _OrderScreenState extends State<OrderScreen> {
     if (children.isEmpty) return const [];
     return [_card(children), const SizedBox(height: 16)];
   }
+
+  List<Widget> _rating() => _status != 'delivered' || _counterpart == null
+      ? const []
+      : [
+          _card([
+            OrderRating(
+              ratesSeller: _counterpart!['role'] == 'seller',
+              mine: _myRating,
+              busy: _busy,
+              onSubmit: (stars, comment) => _run(
+                () => _api.rateOrder(widget.orderId, stars: stars, comment: comment),
+                success: 'Avaliação enviada. Obrigado!',
+              ),
+            ),
+          ]),
+          const SizedBox(height: 16),
+        ];
 
   Widget _card(List<Widget> children) => Container(
         padding: const EdgeInsets.all(20),

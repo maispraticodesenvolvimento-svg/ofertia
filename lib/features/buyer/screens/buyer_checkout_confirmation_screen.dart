@@ -448,35 +448,22 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                   const SizedBox(height: 20),
 
                   if (wide)
-                    Column(
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Mantém a largura e a distribuição existentes dos campos.
-                            Expanded(
-                              flex: 6,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildPersonalDataSection(),
-                                  const SizedBox(height: 20),
-                                  _buildAddressSection(),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 24),
-                            const Spacer(flex: 4),
-                          ],
+                        Expanded(
+                          flex: 6,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildPersonalDataSection(),
+                              const SizedBox(height: 20),
+                              _buildAddressSection(),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            const Spacer(flex: 6),
-                            const SizedBox(width: 24),
-                            Expanded(flex: 4, child: _buildOrderSummarySection()),
-                          ],
-                        ),
+                        const SizedBox(width: 24),
+                        Expanded(flex: 4, child: _buildOrderSummarySection()),
                       ],
                     )
                   else

@@ -7,24 +7,27 @@ import 'package:intl/intl.dart';
 
 import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/reputation.dart';
 
 class BuyerOffersScreen extends StatefulWidget {
-  const BuyerOffersScreen({super.key, this.initialType = 'sell', this.productId});
+  const BuyerOffersScreen({super.key, this.initialType = 'sell', required this.productId, this.api});
 
   final String initialType;
-  final String? productId;
+  final String productId;
+  final ApiClient? api;
 
   @override
   State<BuyerOffersScreen> createState() => _BuyerOffersScreenState();
 }
 
 class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
-  final _api = ApiClient();
+  late final _api = widget.api ?? ApiClient();
   final _minPrice = TextEditingController();
   final _maxPrice = TextEditingController();
   final _seller = TextEditingController();
   late String _type;
   late Future<List<Map<String, dynamic>>> _offers;
+  String? _productName;
   String _sort = 'relevant';
   final _currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
@@ -33,7 +36,19 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
     super.initState();
     _type = widget.initialType == 'buy' ? 'buy' : 'sell';
     _offers = _api.getMarketplaceOffers(type: _type);
+    _loadProductName();
   }
+
+  Future<void> _loadProductName() async {
+    try {
+      final product = await _api.getProduct(widget.productId);
+      if (mounted) setState(() => _productName = product.name);
+    } catch (_) {
+      // Sem o nome, a página continua mostrando as ofertas.
+    }
+  }
+
+  String get _productRoute => '/buyer/product/${Uri.encodeComponent(widget.productId)}';
 
   @override
   void dispose() {
@@ -48,8 +63,7 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
       _type = type;
       _offers = _api.getMarketplaceOffers(type: type);
     });
-    final productQuery = widget.productId == null ? '' : '&productId=${Uri.encodeComponent(widget.productId!)}';
-    context.go('/buyer/offers?type=$type$productQuery');
+    context.go('/buyer/offers?type=$type&productId=${Uri.encodeComponent(widget.productId)}');
   }
 
   double? _price(String value) => double.tryParse(value.trim().replaceAll(',', '.'));
@@ -59,7 +73,7 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
     final max = _price(_maxPrice.text);
     final vendor = _seller.text.trim().toLowerCase();
     final filtered = offers.where((offer) {
-      if (widget.productId != null && offer['productId']?.toString() != widget.productId) return false;
+      if (offer['productId']?.toString() != widget.productId) return false;
       final price = (offer['price'] as num?)?.toDouble() ?? double.tryParse('${offer['price']}') ?? 0;
       final name = offer['userName']?.toString().toLowerCase() ?? '';
       return (min == null || price >= min) && (max == null || price <= max) && name.contains(vendor);
@@ -122,7 +136,7 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
           else if (snapshot.hasError)
             _empty(snapshot.error.toString(), Icons.cloud_off_outlined)
           else if (offers.isEmpty)
-            _empty('Não encontramos ofertas com esses filtros.', Icons.local_offer_outlined)
+            _empty('Este produto não tem ofertas aqui ou nenhuma combina com os filtros.', Icons.local_offer_outlined)
           else
             ...offers.map((offer) => _offerCard(offer, accent)),
         ]);
@@ -130,10 +144,17 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
         return SingleChildScrollView(
           padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 14, vertical: 22),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Ofertas', style: GoogleFonts.inter(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.grey900)),
+            TextButton.icon(
+              onPressed: () => context.canPop() ? context.pop() : context.go(_productRoute),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              icon: const Icon(Icons.arrow_back_ios, size: 14),
+              label: Text('Voltar ao produto', style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(height: 6),
+            Text('Ofertas do produto', style: GoogleFonts.inter(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.grey900)),
             const SizedBox(height: 4),
-            Text('Encontre oportunidades de compra e venda publicadas pela comunidade.',
-                style: GoogleFonts.inter(fontSize: 13, color: AppColors.grey600)),
+            if (_productName != null)
+              Text(_productName!, style: GoogleFonts.inter(fontSize: 14, color: AppColors.grey600)),
             const SizedBox(height: 18),
             Container(
               padding: const EdgeInsets.all(5),
@@ -186,8 +207,8 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
   Widget _buildFilters(Color accent) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.grey200)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Icon(Icons.tune, size: 18, color: accent), const SizedBox(width: 8), Text('Filtrar ofertas', style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800))]),
+        child: Material(type: MaterialType.transparency, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Icon(Icons.tune, size: 18, color: accent), const SizedBox(width: 8), Expanded(child: Text('Filtrar ofertas', style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800)))]),
           const SizedBox(height: 16),
           Text('Faixa de preço', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.grey700)),
           const SizedBox(height: 8),
@@ -207,7 +228,7 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
           ])
             RadioListTile<String>(contentPadding: EdgeInsets.zero, dense: true, visualDensity: VisualDensity.compact, title: Text(option.$2, style: GoogleFonts.inter(fontSize: 12)), value: option.$1, groupValue: _sort, activeColor: accent, onChanged: (value) => setState(() => _sort = value ?? 'relevant')),
           TextButton.icon(onPressed: () => setState(() { _minPrice.clear(); _maxPrice.clear(); _seller.clear(); _sort = 'relevant'; }), icon: const Icon(Icons.restart_alt, size: 17), label: const Text('Limpar filtros')),
-        ]),
+        ])),
       );
 
   Widget _offerCard(Map<String, dynamic> offer, Color accent) {
@@ -236,6 +257,10 @@ class _BuyerOffersScreenState extends State<BuyerOffersScreen> {
               if (offer['freeShipping'] == true) _meta(Icons.local_shipping_outlined, 'Frete grátis'),
               if (isSell) _meta(Icons.inventory_2_outlined, '${offer['productStock'] ?? 0} em estoque'),
             ]),
+            if (offer['userReputation'] case final Map<String, dynamic> reputation) ...[
+              const SizedBox(height: 4),
+              ReputationLabel(reputation: reputation),
+            ],
             if ((offer['notes']?.toString() ?? '').isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(offer['notes'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey600)),

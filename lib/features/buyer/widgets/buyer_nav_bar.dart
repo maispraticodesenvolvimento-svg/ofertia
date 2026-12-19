@@ -42,12 +42,6 @@ class BuyerNavBar extends StatelessWidget {
           ),
           _CategoryNavMenu(isActive: hasSelectedCategory),
           _NavItem(
-            'Ofertas',
-            Icons.local_offer_outlined,
-            '/buyer/offers',
-            location.contains('/buyer/offers'),
-          ),
-          _NavItem(
             'Meus pedidos',
             Icons.shopping_bag_outlined,
             '/buyer/orders',
