@@ -326,6 +326,17 @@ class ApiClient {
     return _readItems(_decodeResponse(response));
   }
 
+  /// Foto do produto de cada notificação, pelo ID da notificação.
+  Future<Map<String, String>> getNotificationImages() async {
+    final data = _decodeResponse(await _client.get(_uri('/api/notifications?images=true')));
+    final products = data['products'] as Map? ?? const {};
+    final images = data['images'] as Map? ?? const {};
+    return {
+      for (final entry in products.entries)
+        if (images[entry.value] is String) entry.key.toString(): images[entry.value] as String,
+    };
+  }
+
   Future<void> markNotificationRead(String id) async {
     final response = await _client.patch(
       _uri('/api/notifications/${Uri.encodeComponent(id)}'),

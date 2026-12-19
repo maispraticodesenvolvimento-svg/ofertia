@@ -5,9 +5,12 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/notification_center.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/product_image.dart';
 
 class NotificationsPanel extends StatefulWidget {
-  const NotificationsPanel({super.key});
+  const NotificationsPanel({super.key, this.api});
+
+  final ApiClient? api;
 
   static void show(BuildContext context) {
     showGeneralDialog(
@@ -31,7 +34,9 @@ class NotificationsPanel extends StatefulWidget {
 }
 
 class _NotificationsPanelState extends State<NotificationsPanel> {
+  late final ApiClient _api = widget.api ?? ApiClient();
   late Future<List<Map<String, dynamic>>> _notifications;
+  Map<String, String> _images = const {};
 
   @override
   void initState() {
@@ -40,9 +45,18 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
-    final items = await ApiClient().getNotifications();
+    final items = await _api.getNotifications();
     NotificationCenter.instance.update(items);
+    if (items.any((item) => !_images.containsKey(item['id']))) _loadImages();
     return items;
+  }
+
+  /// Sem as fotos, a lista continua funcionando com o ícone.
+  Future<void> _loadImages() async {
+    try {
+      final images = await _api.getNotificationImages();
+      if (mounted) setState(() => _images = images);
+    } catch (_) {}
   }
 
   void _reload() => setState(() => _notifications = _load()..ignore());
@@ -60,7 +74,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
     router.go(link);
     if (unread) {
       try {
-        await ApiClient().markNotificationRead(id);
+        await _api.markNotificationRead(id);
       } catch (_) {}
       await NotificationCenter.instance.refresh();
     }
@@ -68,7 +82,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
 
   Future<void> _markRead(String id) async {
     try {
-      await ApiClient().markNotificationRead(id);
+      await _api.markNotificationRead(id);
       _reload();
     } catch (error) {
       if (mounted) _message(error.toString());
@@ -77,7 +91,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
 
   Future<void> _delete(String id) async {
     try {
-      await ApiClient().deleteNotification(id);
+      await _api.deleteNotification(id);
       _reload();
     } catch (error) {
       if (mounted) _message(error.toString());
@@ -127,7 +141,18 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
                           background: Container(alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 20), color: AppColors.error.withValues(alpha: 0.1), child: const Icon(Icons.delete_outline, color: AppColors.error)),
                           child: ListTile(
                             tileColor: read ? Colors.white : AppColors.primarySurface.withValues(alpha: 0.5),
-                            leading: Icon(read ? Icons.notifications_none : Icons.notifications_active_outlined, color: AppColors.primary),
+                            leading: SizedBox.square(
+                              dimension: 48,
+                              child: _images[id] == null
+                                  ? Icon(read ? Icons.notifications_none : Icons.notifications_active_outlined, color: AppColors.primary)
+                                  : ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: ColoredBox(
+                                        color: Colors.white,
+                                        child: ProductImage(dataUrl: _images[id], fit: BoxFit.contain),
+                                      ),
+                                    ),
+                            ),
                             title: Text(item['title']?.toString() ?? '', style: GoogleFonts.inter(fontWeight: read ? FontWeight.w500 : FontWeight.w700, fontSize: 13)),
                             subtitle: Text(item['body']?.toString() ?? '', style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey600)),
                             trailing: item['link'] == null ? null : const Icon(Icons.chevron_right, size: 18, color: AppColors.grey500),

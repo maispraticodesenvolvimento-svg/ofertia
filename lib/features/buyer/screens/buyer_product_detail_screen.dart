@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/complete_profile_dialog.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/product_image.dart';
+import '../widgets/offer_card.dart';
 import '../widgets/offer_editor_dialog.dart';
 import '../../../core/services/shipping_session.dart';
 import '../../../core/widgets/shipping_widgets.dart';
@@ -412,6 +413,17 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
         }
       }
     }
+  }
+
+  Future<void> _editOffer(Product product, Map<String, dynamic> offer) async {
+    if (offer['exclusiveTo'] != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Esta oferta está reservada para o comprador e não pode ser editada.')),
+      );
+      return;
+    }
+    final changed = await OfferEditorDialog.show(context, {...offer, 'productId': product.id});
+    if (changed && mounted) _refreshOffers();
   }
 
   // ── O vendedor aceita uma oferta de compra ────────────────────────────────
@@ -1293,38 +1305,27 @@ class _BuyerProductDetailScreenState extends State<BuyerProductDetailScreen> {
                 : exclusive
                     ? 'Aceitou sua oferta'
                     : null;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                const Icon(Icons.person_outline, size: 14, color: AppColors.grey500),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(userName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey700)),
-                    if (note != null) Text(note, style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
-                    // O frete da oferta exclusiva é calculado só na compra.
-                    if (type == 'sell' && !exclusive && _shipping.postalCode != null)
-                      OfferShippingSummary(
-                        session: _shipping,
-                        productId: product.id,
-                        offerId: offer['id']?.toString() ?? '',
-                        freeShipping: offer['freeShipping'] == true,
-                      ),
-                  ]),
-                ),
-                const SizedBox(width: 8),
-                Text(_currency.format(price), style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w800, color: color)),
-                if (!isMine)
-                  TextButton(
-                    onPressed: () => type == 'sell' ? _buyOffer(product, offer) : _acceptBuyOffer(product, offer),
-                    style: TextButton.styleFrom(
-                      foregroundColor: color,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    child: Text(type == 'sell' ? 'Comprar' : 'Aceitar', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700)),
-                  ),
-              ]),
+            return OfferCard(
+              key: ValueKey('offer-${offer['id']}'),
+              userName: userName,
+              price: _currency.format(price),
+              note: note,
+              color: color,
+              actionLabel: isMine ? (exclusive ? 'Reservada' : 'Editar') : (type == 'sell' ? 'Comprar' : 'Aceitar'),
+              onTap: () => isMine
+                  ? _editOffer(product, offer)
+                  : type == 'sell'
+                      ? _buyOffer(product, offer)
+                      : _acceptBuyOffer(product, offer),
+              // O frete da oferta exclusiva é calculado só na compra.
+              details: type == 'sell' && !exclusive && _shipping.postalCode != null
+                  ? OfferShippingSummary(
+                      session: _shipping,
+                      productId: product.id,
+                      offerId: offer['id']?.toString() ?? '',
+                      freeShipping: offer['freeShipping'] == true,
+                    )
+                  : null,
             );
           }),
         Align(

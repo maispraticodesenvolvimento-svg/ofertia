@@ -515,14 +515,23 @@ class _BuyerUserHubScreenState extends State<BuyerUserHubScreen> {
 
   bool _offerOpen(Map<String, dynamic> offer) => offer['status'] == null || offer['status'] == 'active';
 
+  bool _awaitingPurchase(Map<String, dynamic> offer) =>
+      offer['type'] == 'buy' && offer['status'] == 'accepted' && offer['productId'] != null;
+
+  void _finishPurchase(Map<String, dynamic> offer) =>
+      context.go('/buyer/checkout/offer/${offer['productId']}/${offer['id']}');
+
   String _offerStatus(Map<String, dynamic> offer) => switch (offer['status']?.toString()) {
         'reserved' => 'Reservada, aguardando pagamento',
-        'accepted' => 'Aceita por um vendedor',
+        'accepted' => 'Aceita, falta concluir a compra',
         'sold' => 'Vendida',
+        'completed' => 'Comprada',
+        'cancelled' => 'Cancelada pelo vendedor',
         _ => offer['exclusiveTo'] != null ? 'Aguardando o comprador' : 'Ativa',
       };
 
   Future<void> _editOffer(Map<String, dynamic> offer) async {
+    if (_awaitingPurchase(offer)) return _finishPurchase(offer);
     final productId = offer['productId']?.toString();
     void goToProduct() => context.go('/buyer/product/$productId');
     // Depois de reservada, aceita ou vendida, a oferta não pode mais ser editada.
@@ -552,9 +561,15 @@ class _BuyerUserHubScreenState extends State<BuyerUserHubScreen> {
       date: date,
       category: type,
       imageDataUrl: offer['productImage']?.toString(),
-      secondaryLabel: _offerOpen(offer) ? 'Cancelar oferta' : 'Ver produto',
+      secondaryLabel: _offerOpen(offer)
+          ? 'Cancelar oferta'
+          : _awaitingPurchase(offer)
+              ? 'Concluir compra'
+              : 'Ver produto',
       onSecondary: _offerOpen(offer)
           ? () => _deleteOffer(offer['id'].toString(), productId)
+          : _awaitingPurchase(offer)
+          ? () => _finishPurchase(offer)
           : productId == null
               ? null
               : () => context.go('/buyer/product/$productId'),
@@ -915,7 +930,13 @@ class _BuyerUserHubScreenState extends State<BuyerUserHubScreen> {
               _currency.format(price),
               style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.grey900),
             );
-            final deleteButton = IconButton(
+            final deleteButton = _awaitingPurchase(o) ? IconButton(
+              constraints: compact ? const BoxConstraints.tightFor(width: 36, height: 36) : null,
+              padding: compact ? EdgeInsets.zero : null,
+              icon: const Icon(Icons.shopping_cart_checkout, color: AppColors.primary),
+              tooltip: 'Concluir compra',
+              onPressed: () => _finishPurchase(o),
+            ) : IconButton(
               constraints: compact ? const BoxConstraints.tightFor(width: 36, height: 36) : null,
               padding: compact ? EdgeInsets.zero : null,
               icon: const Icon(Icons.delete_outline, color: AppColors.error),
