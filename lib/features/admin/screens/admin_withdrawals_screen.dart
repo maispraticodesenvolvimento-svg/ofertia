@@ -21,6 +21,26 @@ class _AdminWithdrawalsScreenState extends State<AdminWithdrawalsScreen> {
   bool _busy = false;
 
   Future<void> _review(Map<String, dynamic> item, bool approve) async {
+    if (approve) {
+      // Uma reclamação pode ter sido aberta depois que a lista carregou: confere antes do Pix.
+      setState(() => _busy = true);
+      try {
+        final items = await _api.getWithdrawals();
+        if (!mounted) return;
+        setState(() {
+          _items = Future.value(items);
+        });
+        if (items.any((row) => row['id'] == item['id'] && (row['blocked'] == true || row['status'] != 'pending'))) return;
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'), backgroundColor: AppColors.error));
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      if (!mounted) return;
+    }
     final amount = formatMoney(item['amount']);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -97,11 +117,16 @@ class _AdminWithdrawalsScreenState extends State<AdminWithdrawalsScreen> {
               ['${item['userEmail'] ?? item['userId']}', if (date != null) DateFormat.yMMMd('pt_BR').format(date)].join(' • '),
               style: GoogleFonts.inter(fontSize: 12, color: AppColors.grey600),
             ),
+            if (pending && item['blocked'] == true)
+              Text('Bloqueado por reclamação aberta: não faça o Pix.',
+                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.error)),
           ]),
           if (pending)
             Wrap(spacing: 8, children: [
               TextButton(onPressed: _busy ? null : () => _review(item, false), child: const Text('Recusar')),
-              FilledButton(onPressed: _busy ? null : () => _review(item, true), child: const Text('Marcar como pago')),
+              FilledButton(
+                  onPressed: _busy || item['blocked'] == true ? null : () => _review(item, true),
+                   child: const Text('Marcar como pago')),
             ])
           else
             Text(

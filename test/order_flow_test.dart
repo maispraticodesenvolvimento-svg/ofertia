@@ -207,6 +207,23 @@ void main() {
     expect(find.text('Pago'), findsOneWidget);
   });
 
+  testWidgets('reclamação aberta após a lista carregar impede o Pix', (tester) async {
+    var blocked = false;
+    final api = ApiClient(client: MockClient((request) async => json({
+          'items': [
+            {'id': 'w1', 'userId': 'u1', 'amount': 50, 'pixKey': 'k', 'pixType': 'CPF', 'status': 'pending', 'blocked': blocked},
+          ],
+        })));
+    await open(tester, AdminWithdrawalsScreen(api: api));
+    expect(find.textContaining('não faça o Pix'), findsNothing);
+    blocked = true;
+    await tester.tap(find.text('Marcar como pago'));
+    await tester.pumpAndSettle();
+    expect(find.text('Já fiz o Pix'), findsNothing);
+    expect(find.textContaining('não faça o Pix'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+  });
+
   testWidgets('busca do admin encontra pedido e usuário e abre o pedido', (tester) async {
     final api = ApiClient(client: MockClient((request) async => json({
           'items': switch (request.url.path) {

@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/services/api_client.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/reputation.dart';
 
 /// Dados pessoais e endereço do usuário, com a opção de atualizar.
 class AccountProfileDetails extends StatelessWidget {
-  const AccountProfileDetails({super.key, required this.avatar, required this.onChangePhoto, required this.onEdit});
+  const AccountProfileDetails({super.key, required this.avatar, required this.onChangePhoto, required this.onEdit, this.api});
 
   final Widget avatar;
   final VoidCallback onChangePhoto;
   final VoidCallback onEdit;
+  final ApiClient? api;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +58,8 @@ class AccountProfileDetails extends StatelessWidget {
                             color: complete ? const Color(0xFF00803E) : const Color(0xFFB45309),
                           ),
                         ),
+                        if (user['uid'] != null)
+                          MyReputation(key: ValueKey(user['uid']), uid: '${user['uid']}', api: api),
                       ],
                     ),
                   ),
