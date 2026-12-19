@@ -15,6 +15,7 @@ import '../../features/buyer/screens/buyer_orders_screen.dart';
 import '../../features/buyer/screens/buyer_account_screen.dart';
 import '../../features/buyer/screens/buyer_user_hub_screen.dart';
 import '../../features/buyer/screens/buyer_checkout_confirmation_screen.dart';
+import '../../features/buyer/screens/offer_checkout_screen.dart';
 import '../../features/buyer/screens/order_screen.dart';
 import '../../features/buyer/widgets/account_desktop_shell.dart';
 
@@ -135,6 +136,22 @@ final GoRouter appRouter = GoRouter(
             final offer = extra['offer'] as Map<String, dynamic>;
             return BuyerCheckoutConfirmationScreen(product: product, offer: offer);
           },
+        ),
+        // Compra de uma oferta aceita: funciona por link, notificação e recarregando a página.
+        GoRoute(
+          path: '/buyer/checkout/offer/:productId/:buyOfferId',
+          pageBuilder: (context, state) => NoTransitionPage(
+            child: AuthGuard(
+              title: 'Concluir compra',
+              message: 'Entre com a conta que fez a oferta para concluir a compra.',
+              icon: Icons.shopping_cart_checkout,
+              child: OfferCheckoutScreen(
+                key: ValueKey(state.uri.path),
+                productId: state.pathParameters['productId']!,
+                buyOfferId: state.pathParameters['buyOfferId']!,
+              ),
+            ),
+          ),
         ),
         GoRoute(
           path: '/buyer/order/:id',

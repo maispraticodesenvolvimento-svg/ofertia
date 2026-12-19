@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Símbolo Ofertia">
+  <path fill="#fff" d="M150 190h212a22 22 0 0 1 22 22v172a54 54 0 0 1-54 54H182a54 54 0 0 1-54-54V212a22 22 0 0 1 22-22Z"/>
+  <path fill="none" stroke="#fff" stroke-linecap="round" stroke-width="22" d="M183 204v-8a73 73 0 0 1 146 0v8"/>
+  <path fill="#22c55e" d="M250 286h148v104l-74 44-74-44Z"/>
+  <circle cx="279" cy="315" r="9" fill="#2563eb"/>
+  <circle cx="316" cy="335" r="9" fill="#fff"/>
+  <circle cx="366" cy="383" r="9" fill="#fff"/>
+  <path d="m319 382 45-48" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="9"/>
+</svg>

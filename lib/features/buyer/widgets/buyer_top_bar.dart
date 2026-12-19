@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ofertia_brand.dart';
 import 'notification_bell.dart';
 
 class BuyerTopBar extends StatefulWidget {
@@ -47,13 +48,7 @@ class _BuyerTopBarState extends State<BuyerTopBar> {
           child: Row(
             children: [
               // Logo
-              Text('Ofertia',
-                style: GoogleFonts.inter(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+              const OfertiaBrand(fontSize: 20, iconSize: 31),
               const SizedBox(width: 20),
               // Search bar
               Expanded(

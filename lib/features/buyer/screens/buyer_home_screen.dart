@@ -10,6 +10,7 @@ import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/product_image.dart';
+import '../widgets/category_circles.dart';
 
 class BuyerHomeScreen extends StatefulWidget {
   const BuyerHomeScreen({super.key});
@@ -33,11 +34,14 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
       api.getProducts(),
       api.getBanners(),
       api.getBanners(mobile: true),
+      // Sem as categorias, o resto da página continua abrindo.
+      api.getCategories().catchError((_) => <Map<String, dynamic>>[]),
     ]);
     return _HomeData(
       results[0] as List<Product>,
       results[1] as List<Map<String, dynamic>>,
       results[2] as List<Map<String, dynamic>>,
+      results[3] as List<Map<String, dynamic>>,
     );
   }
 
@@ -85,14 +89,19 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
                     ),
             Padding(
               padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                20,
-                horizontalPadding,
+                compact ? 0 : horizontalPadding,
+                compact ? 14 : 20,
+                compact ? 0 : horizontalPadding,
                 0,
               ),
-              child: _buildTrustSection(wide),
+              child: _buildTrustSection(wide, compactWidth: compact ? width * 0.9 : null),
             ),
             if (compact) ...[
+              if (data.categories.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: CategoryCircles(categories: data.categories),
+                ),
               Padding(
                 padding: const EdgeInsets.only(top: 20),
                 child: products.isEmpty
@@ -269,7 +278,8 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
   }
 
   // ── Seção de Segurança e Garantia estilo Mercado Livre ──────────────────
-  Widget _buildTrustSection(bool wide) {
+  /// No celular ([compactWidth]), o card ocupa quase toda a largura da tela.
+  Widget _buildTrustSection(bool wide, {double? compactWidth}) {
     final cards = [
       _TrustCardData(
         icon: Icons.local_shipping_rounded,
@@ -290,12 +300,12 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
 
     return Center(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: wide ? 760 : 260),
+        constraints: BoxConstraints(maxWidth: compactWidth ?? (wide ? 760 : 260)),
         child: Container(
           width: double.infinity,
           padding: EdgeInsets.symmetric(
             horizontal: wide ? 16 : 12,
-            vertical: wide ? 12 : 4,
+            vertical: wide ? 12 : (compactWidth == null ? 4 : 10),
           ),
           decoration: BoxDecoration(
             color: Colors.white,
@@ -339,7 +349,9 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
               : Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: cards
-                      .map((card) => _buildTrustIcon(card, showLabel: true))
+                      .map((card) => Expanded(
+                            child: _buildTrustIcon(card, showLabel: true, labelSize: compactWidth == null ? 7 : 10),
+                          ))
                       .toList(),
                 ),
         ),
@@ -384,7 +396,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
     );
   }
 
-  Widget _buildTrustIcon(_TrustCardData data, {bool showLabel = false}) {
+  Widget _buildTrustIcon(_TrustCardData data, {bool showLabel = false, double labelSize = 7}) {
     return Tooltip(
       message: data.title,
       child: Column(
@@ -400,15 +412,19 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
             child: Icon(data.icon, color: Colors.black87, size: 20),
           ),
           if (showLabel) ...[
-            const SizedBox(height: 2),
-            Text(
-              data.title,
-              maxLines: 1,
-              softWrap: false,
-              style: GoogleFonts.inter(
-                fontSize: 7,
-                fontWeight: FontWeight.w500,
-                color: AppColors.grey900,
+            SizedBox(height: labelSize > 7 ? 6 : 2),
+            // Em telas muito estreitas o texto encolhe em vez de ser cortado.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                data.title,
+                maxLines: 1,
+                softWrap: false,
+                style: GoogleFonts.inter(
+                  fontSize: labelSize,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.grey900,
+                ),
               ),
             ),
           ],
@@ -757,10 +773,11 @@ class _NavButton extends StatelessWidget {
 // Modelo de dados da tela inicial
 // ---------------------------------------------------------------------------
 class _HomeData {
-  const _HomeData(this.products, this.banners, this.mobileBanners);
+  const _HomeData(this.products, this.banners, this.mobileBanners, this.categories);
   final List<Product> products;
   final List<Map<String, dynamic>> banners;
   final List<Map<String, dynamic>> mobileBanners;
+  final List<Map<String, dynamic>> categories;
 }
 
 class _TrustCardData {

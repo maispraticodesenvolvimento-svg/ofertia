@@ -17,10 +17,12 @@ class BuyerCheckoutConfirmationScreen extends StatefulWidget {
     super.key,
     required this.product,
     required this.offer,
+    this.api,
   });
 
   final Product product;
   final Map<String, dynamic> offer;
+  final ApiClient? api;
 
   @override
   State<BuyerCheckoutConfirmationScreen> createState() => _BuyerCheckoutConfirmationScreenState();
@@ -28,7 +30,7 @@ class BuyerCheckoutConfirmationScreen extends StatefulWidget {
 
 class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmationScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _api = ApiClient();
+  late final _api = widget.api ?? ApiClient();
   final _shippingSession = ShippingSession.instance;
   final _currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
@@ -414,7 +416,8 @@ class _BuyerCheckoutConfirmationScreenState extends State<BuyerCheckoutConfirmat
                   Row(
                     children: [
                       InkWell(
-                        onTap: () => context.pop(),
+                        // Quem chega pela notificação não tem página anterior na pilha.
+                        onTap: () => context.canPop() ? context.pop() : context.go('/buyer/product/${widget.product.id}'),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
